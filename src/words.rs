@@ -140,7 +140,7 @@ pub fn is_connection_word(word: &str) -> bool {
     )
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq)]
 pub enum SentencePosition {
     /// Start of a sub-sentence.
     SubStart,
@@ -151,11 +151,6 @@ pub enum SentencePosition {
     /// Word to connect different parts of a sentence.
     ConnectionWord,
     /// Not a special sentence position.
+    #[default]
     Other,
-}
-
-impl Default for SentencePosition {
-    fn default() -> Self {
-        Self::Other
-    }
 }
