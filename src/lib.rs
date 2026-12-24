@@ -2,7 +2,6 @@ use std::str::Chars;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use tailcall::tailcall;
 use tracing::{debug, trace};
 
 pub mod paragraph_start;
@@ -13,6 +12,8 @@ pub mod words;
 pub use crate::{paragraph_start::ParagraphStarts, paragraphs::Hanging};
 use {paragraphs::*, split_points::*, words::*};
 
+// 🧑 "formatting must never change what a text means, must give the same result
+// when run twice, must not lose text or crash on odd input."
 pub fn format<'a>(
     text: &'a str,
     line_width: usize,

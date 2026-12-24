@@ -12,6 +12,7 @@ the formatting is more consistent, resulting in smaller diffs.
     1. sub-sentence ends like `,`, sub-sentence starts like `(`, and
         sentence-connection words like `and`.
 - Limited support for abbreviations using heuristics.
+- Formatting twice changes nothing, except around `\`/`%` words with `-l`.
 
 ## Installation
 
@@ -32,7 +33,7 @@ it formats its input to have lines shorter than the line width limit
 It reads an input file or StdIn and prints the formatted text to StdOut.
 Like LaTeX,
 FMTT does not distinguish different whitespaces or their amount except for
-double line breaks; it only preserves leading spaces, not tabs.
+double line breaks; it only preserves leading spaces and tabs.
 
 This help message is formatted using FMTT itself as an example.
 
@@ -60,8 +61,9 @@ Options:
           - hang:     Allow the second line to start hanging (having more indentation); keep the hanging lines as is
 
   -m, --markdown-friendly
-          Treat `# `/`## `/…/`###### `/`---`/`===`-started lines as single paragraphs;
-          treat `- `/`* `/regex`\d+\. `-started lines as paragraph starts.
+          Keep `# `/…/`###### `-started lines and `---`/`===`-only lines unwrapped;
+          treat `- `/`* `/`+ `/`>`/regex`\d+[.)] `-started lines as paragraph starts.
+          Never start a wrapped line with any of these.
           Setting this flag also causes `--hanging-config` to default to `hang`.
 
   -l, --latex-friendly

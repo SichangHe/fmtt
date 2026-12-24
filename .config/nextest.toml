@@ -1,2 +1,7 @@
 [profile.default]
 slow-timeout = { period = "200ms", terminate-after = 2 }
+
+# Thousands of random texts each.
+[[profile.default.overrides]]
+filter = "test(properties)"
+slow-timeout = { period = "10s", terminate-after = 3 }

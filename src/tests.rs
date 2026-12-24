@@ -5,6 +5,7 @@ use tracing_subscriber::EnvFilter;
 use super::*;
 
 mod format;
+mod properties;
 
 fn markdown_paragraph_starts() -> ParagraphStarts {
     ParagraphStarts::preset(true, false).expect("Preset regex is incorrect.")

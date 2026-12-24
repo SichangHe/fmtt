@@ -4,8 +4,6 @@ pub struct ParagraphsIter<'a> {
     text: &'a str,
     hanging_config: Hanging,
     paragraph_starts: &'a ParagraphStarts,
-    next_is_single_paragraph: bool,
-    next_is_ignore_paragraph: bool,
 }
 
 /// Options to treat hanging paragraphs such as:
@@ -23,6 +21,7 @@ pub enum Hanging {
     Flatten,
     /// Allow the second line to start hanging (having more indentation);
     /// keep the hanging lines as is.
+    /// Never implemented: it has always acted like `Disallow`.
     Hang,
 }
 
@@ -37,24 +36,65 @@ impl<'a> ParagraphsIter<'a> {
             text,
             hanging_config,
             paragraph_starts,
-            next_is_single_paragraph: false,
-            next_is_ignore_paragraph: false,
         }
     }
 
-    /// Compress multiple starting line breaks into a single, if applicable.
-    #[inline(always)]
-    fn trim_extra_start_line_breaks(&mut self) {
-        for (index, char) in self.text.chars().enumerate() {
-            match char {
-                '\n' => {}
-                _ => {
-                    let index = index.saturating_sub(1);
-                    self.text = &self.text[index..];
+    /// Consume blank lines.
+    /// A run of them before more text is one empty paragraph;
+    /// at the end of the text, each newline-terminated one is kept.
+    fn next_blank(&mut self) -> Option<Paragraph<'a>> {
+        let n_blank = self.text.len() - self.text.trim_ascii_start().len();
+        let end = if n_blank < self.text.len() {
+            self.text[..n_blank].rfind('\n')? + 1
+        } else if let Some(newline) = self.text.find('\n') {
+            newline + 1
+        } else {
+            self.text = "";
+            return None;
+        };
+        self.text = &self.text[end..];
+        Some(self.paragraph("", ParagraphConfig::default()))
+    }
+
+    fn paragraph(&self, words: &'a str, config: ParagraphConfig<'a>) -> Paragraph<'a> {
+        Paragraph {
+            config,
+            words,
+            paragraph_starts: self.paragraph_starts,
+        }
+    }
+
+    /// Consume the lines of the paragraph starting at the non-blank first line.
+    fn next_text(&mut self) -> Paragraph<'a> {
+        let text = self.text;
+        let starts = self.paragraph_starts;
+        let mut lines = text.split_inclusive('\n');
+        let first_line = lines.next().unwrap_or_default();
+        let mut end = first_line.len();
+        let indentation = indentation(first_line);
+        let content = first_line.trim_ascii_start();
+        let config = ParagraphConfig {
+            ignore: starts.ignore_line_matches(content),
+            single_line: starts.single_line_matches(content),
+            indentation,
+        };
+        if !(config.ignore || config.single_line) {
+            for line in lines {
+                let content = line.trim_ascii_start();
+                if content.is_empty()
+                    || (self.hanging_config != Hanging::Flatten
+                        && first_line_indentation(line) != indentation.len())
+                    || starts.ignore_line_matches(content)
+                    || starts.single_line_matches(content)
+                    || starts.multi_line_matches(content)
+                {
                     break;
                 }
+                end += line.len();
             }
         }
+        self.text = &text[end..];
+        self.paragraph(&text[..end], config)
     }
 }
 
@@ -65,116 +105,43 @@ impl<'a> Iterator for ParagraphsIter<'a> {
         if self.text.is_empty() {
             return None;
         }
-        self.trim_extra_start_line_breaks();
-        let indentation = first_line_indentation(self.text);
-        iter_inner_next(self, indentation, 0)
+        let first_line = self.text.split('\n').next().unwrap_or_default();
+        let paragraph = if first_line.trim_ascii_start().is_empty() {
+            self.next_blank()?
+        } else {
+            self.next_text()
+        };
+        Some(paragraph)
     }
 }
 
-// This has to be a static function for `tailcall`.
-#[inline(always)]
-#[allow(unreachable_code)]
-#[tailcall]
-fn iter_inner_next<'a>(
-    iter: &mut ParagraphsIter<'a>,
-    indentation: usize,
-    next_new_line_index: usize,
-) -> Option<Paragraph<'a>> {
-    let following_text = &iter.text[next_new_line_index..];
-    trace!(following_text, next_new_line_index);
-    let mut ignore = false;
-    let mut hanging_indentation = None;
-
-    // NB: Side effect blocks can be short-circuited.
-    if following_text.is_empty()
-        || following_text.starts_with('\n')
-        || match (first_line_indentation(following_text), iter.hanging_config) {
-            (hanging, Hanging::Hang) if hanging > indentation => {
-                match iter.text[..next_new_line_index].rfind('\n') {
-                    // Only the second line can be hanging, but this is not.
-                    Some(_) => true,
-                    None => {
-                        hanging_indentation = Some(hanging);
-                        false
-                    }
-                }
-            }
-            (hanging, Hanging::Disallow | Hanging::Hang) if hanging != indentation => true,
-            _ => false,
-        }
-        || (iter.next_is_ignore_paragraph && next_new_line_index > 0 && {
-            ignore = true;
-            iter.next_is_ignore_paragraph = false;
-            true
-        })
-        || (iter.paragraph_starts.ignore_line_matches(following_text) && {
-            iter.next_is_ignore_paragraph = true;
-            next_new_line_index != 0
-        })
-        || (iter.next_is_single_paragraph && next_new_line_index > 0 && {
-            trace!(next_is_single_paragraph = iter.next_is_single_paragraph);
-            iter.next_is_single_paragraph = false;
-            true
-        })
-        || (iter.paragraph_starts.single_line_matches(following_text) && {
-            iter.next_is_single_paragraph = true;
-            next_new_line_index != 0
-        })
-        || (next_new_line_index != 0 && iter.paragraph_starts.multi_line_matches(following_text))
-    {
-        let config = ParagraphConfig {
-            ignore,
-            indentation,
-            hanging_indentation,
-        };
-        let yielded = Paragraph {
-            config,
-            words: &iter.text[..next_new_line_index],
-        };
-        iter.text = match next_new_line_index {
-            0 => &iter.text[1..], // Yielded an empty paragraph.
-            _ => following_text,
-        };
-        return Some(yielded);
-    }
-
-    let line_break_index = following_text
-        .find('\n')
-        .unwrap_or(following_text.len() - 1);
-    iter_inner_next(
-        iter,
-        indentation,
-        next_new_line_index + line_break_index + 1,
-    )
-}
-
+/// Number of leading spaces and tabs; 0 for a blank line.
 pub fn first_line_indentation(line: &str) -> usize {
-    for (index, char) in line.chars().enumerate() {
-        match char {
-            ' ' => {}
-            '\n' => return 0,
-            _ => return index,
-        }
+    match line.find(|char| !matches!(char, ' ' | '\t')) {
+        Some(index) if !line[index..].starts_with('\n') => index,
+        _ => 0,
     }
+}
 
-    0
+fn indentation(line: &str) -> &str {
+    &line[..first_line_indentation(line)]
 }
 
 #[derive(Clone, Debug)]
 pub struct Paragraph<'a> {
-    pub config: ParagraphConfig,
+    pub config: ParagraphConfig<'a>,
     pub words: &'a str,
+    pub paragraph_starts: &'a ParagraphStarts,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct ParagraphConfig {
+pub struct ParagraphConfig<'a> {
+    /// Keep verbatim.
     pub ignore: bool,
-    pub indentation: usize,
-    pub hanging_indentation: Option<usize>,
+    /// Never wrap.
+    pub single_line: bool,
+    pub indentation: &'a str,
 }
-
-const SPACES: &str =
-    "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                ";
 
 impl<'a> Paragraph<'a> {
     pub fn format(&self, line_width: usize) -> Vec<&'a str> {
@@ -183,101 +150,89 @@ impl<'a> Paragraph<'a> {
         } else if self.words.is_empty() {
             return vec!["\n"];
         }
-        let mut result = Vec::with_capacity(self.words.len() / 32);
-        paragraph_inner_format(
-            &mut self.config.clone(),
-            &mut (line_width + 1 - self.config.indentation),
-            &mut result,
-            &mut SplitPoints::default(),
-            &mut Vec::with_capacity(line_width / 2),
-            &mut 0,
-            &mut 0,
-            &mut self.words.split_ascii_whitespace(),
-            &mut 0,
-        );
+        let line_width = match self.config.single_line {
+            true => usize::MAX,
+            false => line_width,
+        };
+        let words: Vec<_> = self.words.split_ascii_whitespace().collect();
+        let chunks = self.unbreakable_chunks(&words);
+        let mut chunks = chunks.as_slice();
+        let indentation = self.config.indentation;
+        // Indentation past the line width leaves nothing sensible to wrap to.
+        let available = line_width
+            .saturating_add(1)
+            .checked_sub(indentation.len())
+            .unwrap_or(usize::MAX);
+        let mut result = Vec::with_capacity(words.len() * 2 + 8);
+        while !chunks.is_empty() {
+            let (line, rest) = chunks.split_at(first_line_len(chunks, available));
+            chunks = rest;
+            result.push(indentation);
+            for &word in line.iter().copied().flatten() {
+                result.push(word);
+                result.push(" ");
+            }
+            debug!("Last word in line: {:?}.", line.last());
+            *result.last_mut().expect("A line has words.") = "\n";
+        }
         result
+    }
+
+    /// Group words that must share a line,
+    /// so that no output line reads as a special paragraph start.
+    fn unbreakable_chunks<'w>(&self, words: &'w [&'a str]) -> Vec<&'w [&'a str]> {
+        let starts = self.paragraph_starts;
+        let mut buffer = String::new();
+        let mut chunks = Vec::with_capacity(words.len());
+        let mut start = 0;
+        for end in 1..=words.len() {
+            let glued = end < words.len() && {
+                let word = words[end];
+                let previous = words[end - 1];
+                starts.starts_line(word, " x", &mut buffer)
+                    // A first word that reads as a marker when alone,
+                    // or a leading list marker, stays with the next word.
+                    || (starts.starts_line(previous, "", &mut buffer)
+                        && !starts.starts_line(previous, " x", &mut buffer))
+                    || (end == 1 && starts.starts_line(previous, " x", &mut buffer))
+                    || (end + 1 == words.len() && starts.starts_line(word, "", &mut buffer))
+            };
+            if !glued {
+                chunks.push(&words[start..end]);
+                start = end;
+            }
+        }
+        chunks
     }
 }
 
-/// Internal function used to format a paragraph.
-#[inline(always)]
-#[allow(unreachable_code, clippy::too_many_arguments)]
-#[tailcall]
-pub fn paragraph_inner_format<'a, I>(
-    config: &mut ParagraphConfig,
-    available_line_width: &mut usize,
-    result: &mut Vec<&'a str>,
-    split_points: &mut SplitPoints,
-    to_be_split: &mut Vec<&'a str>,
-    n_char: &mut usize,
-    split_len: &mut usize,
-    splits: &mut I,
-    drain_index: &mut usize,
-) where
-    I: Iterator<Item = &'a str>,
-{
-    trace!(n_char, split_len, drain_index, ?split_points, ?to_be_split);
-
-    if *drain_index > 0 {
-        result.push(&SPACES[..config.indentation]);
-        for word in to_be_split.drain(..*drain_index) {
-            result.push(word);
-            result.push(" ");
+/// How many of the `chunks` go on the first line, given `available` characters
+/// including a trailing space: fill until overflow, then go back to the best
+/// split point.
+fn first_line_len(chunks: &[&[&str]], available: usize) -> usize {
+    let mut split_points = SplitPoints::default();
+    let (mut n_char, mut split_len) = (0, 0);
+    let mut n_taken = 0;
+    while n_taken < chunks.len() && (n_taken <= 1 || n_char < available) {
+        if let Some(&word) = chunks[..n_taken].last().and_then(|chunk| chunk.last()) {
+            split_points.register_split(word, split_len, n_taken);
         }
-        debug!("Last word in line: {:?}.", result.last());
-        *result.last_mut().expect("We just pushed") = "\n";
-        *drain_index = 0;
-        // Handle hanging:
-        if let Some(hanging_indentation) = config.hanging_indentation.take() {
-            *available_line_width -= hanging_indentation - config.indentation;
-            config.indentation = hanging_indentation;
-        }
-    } else if n_char < available_line_width || to_be_split.len() <= 1 {
-        if let Some(&split) = to_be_split.last() {
-            split_points.register_split(split, *split_len, to_be_split.len());
-        }
-        if let Some(split) = splits.next() {
-            *split_len = split.chars().count() + 1;
-            to_be_split.push(split);
-            *n_char += *split_len;
-        } else {
-            if to_be_split.is_empty() {
-                return;
-            }
-            *drain_index = to_be_split.len();
-        };
-    } else {
-        match (split_len >= available_line_width, split_points.next()) {
-            (true, _) | (_, None) => {
-                // Either the new split is too longer,
-                // or no valid split point was found.
-                // Drain the entire buffer once.
-                *drain_index = to_be_split.len().saturating_sub(1);
-                split_points.reset();
-                *n_char = *split_len;
-            }
-            (
-                _,
-                Some(SplitPoint {
-                    index,
-                    n_char_after,
-                }),
-            ) => {
-                *drain_index = index;
-                *n_char = n_char_after + *split_len;
-            }
-        }
+        let chunk = chunks[n_taken];
+        split_len = chunk
+            .iter()
+            .map(|word| word.chars().count() + 1)
+            .sum::<usize>();
+        n_char += split_len;
+        n_taken += 1;
     }
+    trace!(n_char, split_len, n_taken, ?split_points);
 
-    paragraph_inner_format(
-        config,
-        available_line_width,
-        result,
-        split_points,
-        to_be_split,
-        n_char,
-        split_len,
-        splits,
-        drain_index,
-    )
+    if n_taken <= 1 || n_char < available {
+        return n_taken;
+    }
+    match split_points.next() {
+        Some(SplitPoint { index, .. }) if split_len < available => index,
+        // The last chunk is too long, or there is no valid split point.
+        _ => n_taken - 1,
+    }
 }
