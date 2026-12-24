@@ -1,6 +1,10 @@
-use std::{fs::File, io::*, path::PathBuf};
+use std::{
+    fs::{self, File},
+    io::*,
+    path::{Path, PathBuf},
+};
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
 use clap::Parser;
 use fmtt::*;
 use tracing_subscriber::EnvFilter;
@@ -13,7 +17,7 @@ fn main() -> Result<()> {
 
     let app = App::parse();
     let input = if let Some(filename) = &app.filename {
-        read_all(File::open(filename)?)?
+        read_all(File::open(filename).with_context(|| format!("Open `{}`.", filename.display()))?)?
     } else {
         read_all(stdin())?
     };
@@ -27,7 +31,10 @@ fn main() -> Result<()> {
     );
 
     if let (true, Some(filename)) = (app.change_in_place, &app.filename) {
-        write_all(File::create(filename)?, &formatted)?;
+        if formatted.concat() != input {
+            replace_file(filename, &formatted)
+                .with_context(|| format!("Rewrite `{}`.", filename.display()))?;
+        }
     } else {
         write_all(stdout(), &formatted)?;
     }
@@ -52,6 +59,40 @@ fn write_all(to: impl Write, formatted: &[&str]) -> Result<()> {
     Ok(())
 }
 
+/// Replace the content of `path` so that a failure leaves it as it was:
+/// write a temporary file next to the file `path` resolves to,
+/// then rename it over that file, keeping symlinks and permissions.
+/// Hard-linked files are refused because renaming would split them,
+/// and writing in place could leave half a file.
+fn replace_file(path: &Path, formatted: &[&str]) -> Result<()> {
+    let path = path.canonicalize()?;
+    let metadata = path.metadata()?;
+    ensure!(metadata.is_file(), "Not a regular file.");
+    #[cfg(unix)]
+    ensure!(
+        std::os::unix::fs::MetadataExt::nlink(&metadata) == 1,
+        "File has other hard links; redirect the output instead."
+    );
+    let mut temporary = path.clone().into_os_string();
+    temporary.push(format!(".fmtt-{}", std::process::id()));
+    let temporary = PathBuf::from(temporary);
+    let file = File::options()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)?;
+    let replaced = (|| {
+        file.set_permissions(metadata.permissions())?;
+        write_all(&file, formatted)?;
+        file.sync_all()?;
+        fs::rename(&temporary, &path)?;
+        Ok(())
+    })();
+    if replaced.is_err() {
+        _ = fs::remove_file(&temporary);
+    }
+    replaced
+}
+
 #[derive(Parser)]
 #[command(
     version,
@@ -66,7 +107,7 @@ it formats its input to have lines shorter than the line width limit
 It reads an input file or StdIn and prints the formatted text to StdOut.
 Like LaTeX,
 FMTT does not distinguish different whitespaces or their amount except for
-double line breaks; it only preserves leading spaces, not tabs.
+double line breaks; it only preserves leading spaces and tabs.
 
 This help message is formatted using FMTT itself as an example.
 "#
@@ -103,8 +144,9 @@ struct App {
         short,
         long,
         default_value = "false",
-        help = r#"Treat `# `/`## `/…/`###### `/`---`/`===`-started lines as single paragraphs;
-treat `- `/`* `/regex`\d+\. `-started lines as paragraph starts.
+        help = r#"Keep `# `/…/`###### `-started lines and `---`/`===`-only lines unwrapped;
+treat `- `/`* `/`+ `/`>`/regex`\d+[.)] `-started lines as paragraph starts.
+Never start a wrapped line with any of these.
 Setting this flag also causes `--hanging-config` to default to `hang`."#
     )]
     markdown_friendly: bool,
