@@ -32,6 +32,7 @@ const BLOCK: &[&str] = &[
     "appendix",
     "bibliography",
     "bibliographystyle",
+    "newblock",
     "printbibliography",
     "clearpage",
     "newpage",
