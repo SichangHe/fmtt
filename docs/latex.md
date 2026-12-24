@@ -38,8 +38,17 @@
     - Commands that end in `inline`, such as the `\rinline` that `minted`
         defines, are taken as verbatim
     - Inline data tables of `pgfplots` keep their lines: each is a row
-    - Not covered: a command from another file that reads `{text}` verbatim, or
-        a standard name redefined to do so. Use `% fmtt: off`
+    - Same for the argument of a command that is neither well known nor
+        defined in the same file, unless it is running text: 8 words or more,
+        most with only letters. Commands and formulas do not count
+        - Marks of coauthors, such as `\anneadd{text}`, count as well known
+        - Costs little: under 1% of the lines of new papers and slides
+    - Not covered: running text in such an argument that must keep its blanks,
+        or a standard name redefined to read verbatim. Use `% fmtt: off`
+- Packages that look for lines
+    - `covington`: the lines after `\gll` stay
+    - `comment`, `endfloat`: environments they look for are copied
+    - `apxproof`: `[title]` stays on the line of `\begin{proof}`
 - Leave the whole file alone if it has commands that may change what blanks
     mean, such as `\obeylines`
 - Old encodings with one byte per character: bytes outside ASCII are kept
@@ -59,7 +68,7 @@
     - Own reader instead of an existing formatter
         - latexindent and tex-fmt do not refill at punctuation
         - badness refills, but changes PDFs by design
-        - Cost: about 1,700 lines, and packages with odd reading rules need
+        - Cost: about 2,400 lines, and packages with odd reading rules need
             to be known here, such as `linguex`
     - An author's own environments for running text stay as they are. Better
         than a changed PDF

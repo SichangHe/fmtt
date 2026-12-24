@@ -7,14 +7,14 @@ use std::{collections::HashSet, sync::LazyLock};
 use regex::Regex;
 
 use super::names::{
-    command_kind, has_columns, is_heading, is_inline_verbatim, is_math, is_primitive_def,
+    command_kind, has_columns, is_heading, is_inline_verbatim, is_known, is_math, is_primitive_def,
     is_standard, keeps_lines, CommandKind,
 };
 
 /// Commands that define environments with verbatim text.
 static VERBATIM_ENVIRONMENTS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"\\(?:newminted(?:\[(\w+)\])?|(?:lstnewenvironment|(?:Define|Recustom)VerbatimEnvironment|newtcblisting|(?:Declare|New)TCBListing)\s*(?:\[[^\]]*\]\s*)?)\{([^{}]+)\}",
+        r"\\(?:newminted(?:\[(\w+)\])?|(?:lstnewenvironment|(?:Define|Recustom)VerbatimEnvironment|newtcblisting|(?:Declare|New)TCBListing|(?:exclude|special)comment)\s*(?:\[[^\]]*\]\s*)?)\{([^{}]+)\}",
     )
     .expect("Valid regex.")
 });
@@ -25,6 +25,20 @@ static THEOREM_ENVIRONMENTS: LazyLock<Regex> = LazyLock::new(|| {
         r"\\(?:newtheorem|spnewtheorem|declaretheorem|newmdtheoremenv)\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}",
     )
     .expect("Valid regex.")
+});
+
+/// Commands that define commands.
+static DEFINED_COMMANDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand|(?:New|Renew|Provide|Declare)DocumentCommand|[gex]?def)\*?\s*\{?\s*\\([A-Za-z]+)",
+    )
+    .expect("Valid regex.")
+});
+
+/// A package that looks for the lines that end floats.
+static ENDFLOAT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\bendfloat\b")
+        .expect("Valid regex.")
 });
 
 /// Commands that define commands with a verbatim argument, `v`.
@@ -125,6 +139,7 @@ struct Scanner<'a> {
     theorem_environments: HashSet<&'a str>,
     verbatim_commands: HashSet<&'a str>,
     verbatim_chars: Vec<char>,
+    defined_commands: HashSet<&'a str>,
     /// Commands with arguments that occur within a sentence in this text.
     inline_commands: HashSet<&'a str>,
 }
@@ -154,6 +169,11 @@ impl<'a> Scanner<'a> {
                 .captures_iter(text)
                 .filter_map(|names| names.get(1).or(names.get(2)))
                 .map(|name| name.as_str())
+                .chain(
+                    ["figure", "figure*", "table", "table*"]
+                        .into_iter()
+                        .filter(|_| ENDFLOAT.is_match(text)),
+                )
                 .collect(),
             theorem_environments: THEOREM_ENVIRONMENTS
                 .captures_iter(text)
@@ -168,6 +188,11 @@ impl<'a> Scanner<'a> {
             verbatim_chars: VERBATIM_CHARS
                 .captures_iter(text)
                 .filter_map(|names| names[1].chars().next())
+                .collect(),
+            defined_commands: DEFINED_COMMANDS
+                .captures_iter(text)
+                .filter_map(|names| names.get(1))
+                .map(|name| name.as_str())
                 .collect(),
             inline_commands,
         }
@@ -291,6 +316,10 @@ impl<'a> Scanner<'a> {
         {
             return same;
         }
+        if last.starts_with("\\begin") && self.rest().starts_with('[') {
+            // Some environments look for a title only on the same line.
+            return same;
+        }
         if self.after_structure || head == Head::Structure {
             return Gap::Line;
         }
@@ -352,8 +381,12 @@ impl<'a> Scanner<'a> {
                 }
                 '\\' => self.read_command(),
                 '{' => {
-                    self.take(1);
-                    self.open(Opener::Brace);
+                    if let Some(n_byte) = self.unknown_argument_len() {
+                        self.copy_argument(n_byte);
+                    } else {
+                        self.take(1);
+                        self.open(Opener::Brace);
+                    }
                 }
                 '[' => {
                     self.take(1);
@@ -371,7 +404,7 @@ impl<'a> Scanner<'a> {
                 '|' if self.bar_len().is_some() => {
                     let copied = self.take(self.bar_len().unwrap_or(1));
                     self.end_block();
-                    if copied.replace("\\%", "").contains('%') {
+                    if before_comment(copied) != copied {
                         // The rest of the line may be a comment.
                         self.take_while(|char| char != '\n');
                         self.after_comment = true;
@@ -401,6 +434,40 @@ impl<'a> Scanner<'a> {
         }
     }
 
+    /// Length of the argument that starts here, if the command is unknown and
+    /// the argument does not look like running text: it may be code or data, and
+    /// another file may define the command so that it reads line ends.
+    fn unknown_argument_len(&self) -> Option<usize> {
+        let command = self.command?;
+        if self.is_in_math()
+            || is_known(command.name)
+            || self.defined_commands.contains(command.name)
+        {
+            return None;
+        }
+        let n_byte = balanced_len(before_comment(self.rest()))?;
+        let argument = &self.rest()[..n_byte];
+        let has_structure = ["\\begin", "\\end", "\\item", "\\section"]
+            .iter()
+            .any(|name| argument.contains(name));
+        (!has_structure && !is_prose(argument)).then_some(n_byte)
+    }
+
+    fn copy_argument(&mut self, n_byte: usize) {
+        self.take(n_byte);
+        self.is_closing = false;
+        if let Some(command) = &mut self.command {
+            command.n_argument += 1;
+        }
+    }
+
+    fn is_in_math(&self) -> bool {
+        self.frames.iter().any(|frame| {
+            matches!(frame.opener, Opener::InlineMath | Opener::DisplayMath)
+                || matches!(frame.opener, Opener::Environment(name) if is_math(name))
+        })
+    }
+
     /// Length of `<2->` in slides, which goes with the arguments of a command.
     fn overlay_len(&self) -> Option<usize> {
         self.command?;
@@ -415,10 +482,6 @@ impl<'a> Scanner<'a> {
     /// Length of `|text|` outside formulas, which may be verbatim: papers
     /// define commands and short forms for this, maybe in another file.
     fn bar_len(&self) -> Option<usize> {
-        let is_math = self.frames.iter().any(|frame| {
-            matches!(frame.opener, Opener::InlineMath | Opener::DisplayMath)
-                || matches!(frame.opener, Opener::Environment(name) if is_math(name))
-        });
         let (inner, _) = self.rest().strip_prefix('|')?.split_once('|')?;
         let mut n_open = 0;
         let is_balanced = inner.chars().all(|char| {
@@ -427,17 +490,16 @@ impl<'a> Scanner<'a> {
         }) && n_open == 0;
         // A comment would go on up to the line end.
         let is_commented = inner
-            .replace("\\%", "")
             .rsplit_once('\n')
-            .is_some_and(|(before, _)| before.contains('%'));
+            .is_some_and(|(before, _)| before_comment(before) != before);
         let mut later_lines = inner.split('\n').skip(1).collect::<Vec<_>>();
         later_lines.pop();
         let has_empty_line = later_lines.iter().any(|line| line.trim().is_empty());
-        let has_own_end = inner.split('\\').skip(1).any(|command| {
-            let name = letters(command);
-            is_inline_verbatim(name) || matches!(name, "begin" | "end" | "endinput")
-        });
-        (!is_math && is_balanced && !has_own_end && !has_empty_line && !is_commented)
+        (!self.is_in_math()
+            && is_balanced
+            && !has_own_end(inner)
+            && !has_empty_line
+            && !is_commented)
             .then_some(inner.len() + 2)
     }
 
@@ -506,6 +568,9 @@ impl<'a> Scanner<'a> {
         match name {
             "begin" => return self.read_begin(),
             "end" => return self.read_end(),
+            "gll" | "glll" if !self.defined_commands.contains(name) => {
+                return self.read_gloss(name.len() - 1)
+            }
             "endinput" => {
                 // TeX reads this line to its end, then no more.
                 self.take_while(|char| char != '\n');
@@ -535,6 +600,29 @@ impl<'a> Scanner<'a> {
         self.after_block = kind != CommandKind::Inline;
         self.after_structure = false;
         self.after_item = matches!(name, "item" | "bibitem");
+    }
+
+    /// Each of the next lines is one of the languages of an example.
+    fn read_gloss(&mut self, n_line: usize) {
+        let mut n_left = n_line;
+        while n_left > 0 {
+            let line = self.rest().split('\n').next().unwrap_or_default();
+            let text = before_comment(line);
+            let gloss = &text[..gloss_len(text)];
+            if gloss.len() < text.len() && !has_own_end(gloss) {
+                self.take(gloss.len());
+                break;
+            }
+            self.take(line.len());
+            n_left -= usize::from(!text.trim_matches([' ', '\t']).is_empty());
+            let next_line = self.rest().split('\n').nth(1).unwrap_or_default();
+            if n_left == 0 || next_line.trim_matches([' ', '\t']).is_empty() {
+                self.after_comment = true;
+                break;
+            }
+            self.take(1);
+        }
+        self.command = None;
     }
 
     /// Read the character after a backslash.
@@ -737,12 +825,10 @@ impl<'a> Scanner<'a> {
         for (open, close) in [('[', ']'), ('{', '}')] {
             // `[options]`, and the language of `\mintinline`.
             let rest = self.rest();
-            let is_language = open == '{' && {
-                let end = rest.find('}').map_or(rest.len(), |at| at + 1);
-                rest.starts_with('{')
-                    && rest[..end].len() < 20
-                    && rest[end..].starts_with(['{', '|', '!', '+'])
-                    && !is_url
+            let is_language = open == '{' && name.contains("mint") && {
+                let line = rest.split('\n').next().unwrap_or_default();
+                let after = line.split_once('}').map_or("", |(_, after)| after);
+                line.starts_with('{') && after.starts_with(['{', '|', '!', '+'])
             };
             if open == '[' && name != "verb" && rest.starts_with('[') || is_language {
                 self.take(1);
@@ -760,7 +846,11 @@ impl<'a> Scanner<'a> {
                         self.take(n_byte);
                     }
                     // Bibliographies wrap links, where TeX may read the blanks.
-                    (None, Some(n_byte)) if is_url && !paragraph[..n_byte].contains('%') => {
+                    (None, Some(n_byte))
+                        if is_url
+                            && !paragraph[..n_byte].contains('%')
+                            && !paragraph[..n_byte].contains("\\endinput") =>
+                    {
                         self.take(n_byte);
                     }
                     _ => {
@@ -960,6 +1050,55 @@ fn letters(text: &str) -> &str {
 
 fn has_argument(after_name: &str) -> bool {
     after_name.trim_start_matches('*').starts_with(['{', '['])
+}
+
+/// Length of the part of `line` before the example ends.
+fn gloss_len(line: &str) -> usize {
+    let mut n_open = 0;
+    let end = line.char_indices().find(|&(_, char)| {
+        n_open += i32::from(char == '{') - i32::from(char == '}');
+        n_open < 0
+    });
+    let end = end.map_or(line.len(), |(at, _)| at);
+    line[..end].find("\\end{").unwrap_or(end)
+}
+
+/// Whether `text` has a command that decides itself where its text ends.
+fn has_own_end(text: &str) -> bool {
+    text.split('\\').skip(1).any(|command| {
+        let name = letters(command);
+        is_inline_verbatim(name) || matches!(name, "begin" | "end" | "endinput")
+    })
+}
+
+/// Many words, most with only letters. Does not depend on the blanks between
+/// them, as they may change.
+fn is_prose(text: &str) -> bool {
+    let is_word = |word: &str| {
+        let word = word.trim_matches(|char: char| "{}(),.;:!?`'".contains(char));
+        word.chars()
+            .all(|char| char.is_alphabetic() || "-'~".contains(char))
+            && !word.is_empty()
+    };
+    // Commands and formulas are part of running text as well as of data.
+    let words = || {
+        text.split_whitespace()
+            .filter(|word| !word.contains('$') && !word.starts_with('\\'))
+    };
+    let n_word = words().count();
+    let n_plain = words().filter(|word| is_word(word)).count();
+    n_word >= 8 && 5 * n_plain >= 3 * n_word
+}
+
+/// The part of `text` before its first `%` that no backslash precedes.
+fn before_comment(text: &str) -> &str {
+    let mut is_escaped = false;
+    let comment = text.char_indices().find(|&(_, char)| {
+        let is_comment = char == '%' && !is_escaped;
+        is_escaped = char == '\\' && !is_escaped;
+        is_comment
+    });
+    comment.map_or(text, |(at, _)| &text[..at])
 }
 
 /// Length of the group `text` starts with, if it ends.

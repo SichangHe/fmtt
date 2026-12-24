@@ -89,9 +89,33 @@ fn read_line<'a>(line: &'a str, tokens: &mut Vec<Token<'a>>) {
 /// Length of the argument that `command` reads as it is, where `%` is text.
 fn verbatim_len(command: &str, after: &str) -> usize {
     let is_url = matches!(command, "url" | "href" | "path" | "nolinkurl");
-    if !is_url && !matches!(command, "verb" | "Verb" | "mint") && !command.ends_with("inline") {
+    if !is_url
+        && !matches!(command, "verb" | "Verb" | "tcboxverb" | "piton" | "mint")
+        && !command.ends_with("inline")
+    {
         return 0;
     }
+    let mut rest = after;
+    if !is_url && command != "verb" {
+        rest = rest.trim_start_matches([' ', '\t', '*']);
+        if rest.starts_with('[') {
+            rest = rest.find(']').map_or(rest, |end| &rest[end + 1..]);
+        }
+        if command.contains("mint") && rest.starts_with('{') {
+            // The language, as in `\mintinline{c}{int a}`.
+            rest = match rest.find('}') {
+                Some(end) if rest[end + 1..].starts_with(['{', '|', '!', '+']) => &rest[end + 1..],
+                _ => rest,
+            };
+        }
+    }
+    match argument_len(is_url, rest) {
+        0 => 0,
+        n_byte => after.len() - rest.len() + n_byte,
+    }
+}
+
+fn argument_len(is_url: bool, after: &str) -> usize {
     let mut n_open = 0;
     let skips_blanks = !is_url || after.trim_start_matches([' ', '\t']).starts_with('{');
     let mut chars = after
@@ -136,6 +160,8 @@ mod tests {
             ("a & b\n", "a   & b\n"),
             ("\\url{a%b} c d\n", "\\url{a%b} c\nd\n"),
             ("\\verb|a% b| c d\n", "\\verb|a% b| c\nd\n"),
+            ("\\mintinline{c}{%s} a b\n", "\\mintinline{c}{%s} a\nb\n"),
+            ("\\lstinline[a=b]{%s} a b\n", "\\lstinline[a=b]{%s} a\nb\n"),
         ] {
             assert!(reads_same(before, after), "{before:?} {after:?}");
         }

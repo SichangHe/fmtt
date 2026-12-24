@@ -135,6 +135,52 @@ fn nothing_joins_the_line_that_ends_the_input() {
     assert_stays("a\n\\endinput\nb\n");
 }
 
+/// The packages covington, comment, endfloat, tcolorbox, and apxproof read lines.
+#[test]
+fn text_that_packages_read_by_lines_stays() {
+    assert_stays("\\gll Das ist gut\nThis is good\n\\glt Fine.\n");
+    assert_stays("\\gll\nDas ist\nThis is\n\nMore.\n");
+    assert_stays("\\gll\nDas ist\nThis is\nmore of the same.\n");
+    assert_formats(
+        "\\footnote{\\gll a b\nc d}\nMore   text\n",
+        "\\footnote{\\gll a b\nc d} More text\n",
+    );
+    for (head, name) in [
+        ("\\excludecomment{proof}\n", "proof"),
+        ("\\usepackage[nolists]{endfloat,graphicx}\n", "figure"),
+    ] {
+        let text = format!("{head}\\begin{{center}}\n    \\begin{{{name}}}\na\n b\n\\end{{{name}}}\n\\end{{center}}\n");
+        assert_stays(&text);
+    }
+    assert_eq!(
+        stable("\\tcboxverb{aa bb  cc dd}\n", 5),
+        "\\tcboxverb{aa bb  cc dd}\n"
+    );
+    assert!(stable("\\begin{proof} [Title]\nText\n\\end{proof}\n", 80).contains("{proof} [Title]"));
+}
+
+/// Another file may define them so that they read line ends.
+#[test]
+fn arguments_that_may_be_data_stay() {
+    assert_stays("Text \\rows{1 2\n  3  4} more.\n");
+    assert_stays("\\py{x = \"%\"  }   tail\n");
+    assert_formats(
+        "In \\new{a b c d e\nf g h i} here.\n",
+        "In \\new{a b c d e f g h i} here.\n",
+    );
+    assert_stays("In \\mycode{git  status} here.\n");
+    assert_formats(
+        "\\foo{x=1; % {\n}\nSome   text\n\n\\textbf{a}}\n",
+        "\\foo{x=1; % {\n}\nSome text\n\n\\textbf{a}}\n",
+    );
+    assert_formats("In \\anneadd{a\nb} here.\n", "In \\anneadd{a b} here.\n");
+    let known = "\\newcommand{\\rows}[1]{#1}\n";
+    assert_formats(
+        &format!("{known}Text \\rows{{1 2\n3 4}} more.\n"),
+        &format!("{known}Text \\rows{{1 2 3 4}} more.\n"),
+    );
+}
+
 #[test]
 fn deep_nesting_does_not_blow_up() {
     let text = "{ a\n\n".repeat(20_000);
@@ -314,6 +360,14 @@ fn random_texts_are_stable_and_read_the_same() {
         "\\href {a\n b}",
         "\\url {",
         "\\endinput",
+        "\\gll",
+        "\\far{x=1; y=2}",
+        "\\far{x = 1;",
+        "\\far{x %}",
+        "\\mintinline{c}{a  %}",
+        "\\lstinline[a=b]{a  %}",
+        "\\far{x % {",
+        "[x] y",
         "\\url {a%b}",
         "|a $b%",
         "\n\n",

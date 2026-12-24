@@ -219,7 +219,6 @@ const INLINE: &[&str] = &[
     "SI",
     "si",
     "unit",
-    "code",
     "verb",
     "lstinline",
     "mintinline",
@@ -229,6 +228,67 @@ const INLINE: &[&str] = &[
     "index",
     "nocite",
     "marginpar",
+];
+
+/// Other common commands with arguments that TeX reads as usual.
+const COMMON: &[&str] = &[
+    "added",
+    "deleted",
+    "replaced",
+    "hl",
+    "revise",
+    "revised",
+    "address",
+    "affil",
+    "alert",
+    "AtBeginPart",
+    "AtBeginSection",
+    "AtBeginSubsection",
+    "authorblockA",
+    "authorblockN",
+    "authorrunning",
+    "bf",
+    "boxed",
+    "centerline",
+    "color",
+    "endnote",
+    "framebox",
+    "graphicspath",
+    "IEEEauthorblockA",
+    "IEEEauthorblockN",
+    "IEEEcompsocitemizethanks",
+    "IEEEmembership",
+    "IEEEPARstart",
+    "inst",
+    "institute",
+    "it",
+    "lefteqn",
+    "logo",
+    "makebox",
+    "multicolumn",
+    "multirow",
+    "only",
+    "orcid",
+    "parbox",
+    "raisebox",
+    "rm",
+    "rotatebox",
+    "shortstack",
+    "structure",
+    "subcaptionbox",
+    "subfigure",
+    "subfloat",
+    "subtitle",
+    "texorpdfstring",
+    "textcite",
+    "titlegraphic",
+    "titlerunning",
+    "tt",
+    "uncover",
+    "usebackgroundtemplate",
+    "vbox",
+    "visible",
+    "vtop",
 ];
 
 /// Line breaks in these environments are layout.
@@ -482,6 +542,18 @@ pub fn command_kind(name: &str, has_argument: bool) -> CommandKind {
     }
 }
 
+/// Whether TeX reads the arguments of this command as usual.
+pub fn is_known(command: &str) -> bool {
+    [STRUCTURE, BLOCK, CONFIG, INLINE, COMMON]
+        .iter()
+        .any(|names| names.contains(&command))
+        || command.to_ascii_lowercase().contains("cite")
+        // Marks of coauthors, such as `\anneadd{text}`.
+        || ["add", "del", "edit", "todo", "note"]
+            .iter()
+            .any(|suffix| command.ends_with(suffix))
+}
+
 pub fn is_primitive_def(name: &str) -> bool {
     PRIMITIVE_DEF.contains(&name)
 }
@@ -544,6 +616,14 @@ pub fn is_inline_verbatim(command: &str) -> bool {
     command.ends_with("inline") && command != "inline"
         || matches!(
             command,
-            "verb" | "Verb" | "mint" | "url" | "path" | "nolinkurl" | "href"
+            "verb"
+                | "Verb"
+                | "tcboxverb"
+                | "piton"
+                | "mint"
+                | "url"
+                | "path"
+                | "nolinkurl"
+                | "href"
         )
 }
