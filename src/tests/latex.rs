@@ -1,0 +1,260 @@
+//! LaTeX: what stays, what moves, and seeded random texts.
+
+use crate::latex::{format_latex, Unformattable};
+
+/// Format `text`, and check that formatting again changes nothing.
+fn stable(text: &str, line_width: usize) -> String {
+    let once = format_latex(text, line_width).unwrap_or_else(|why| panic!("{why}: {text:?}"));
+    assert_eq!(
+        format_latex(&once, line_width).as_ref(),
+        Ok(&once),
+        "Unstable for {text:?}."
+    );
+    once
+}
+
+#[track_caller]
+fn assert_formats(text: &str, expected: &str) {
+    assert_eq!(stable(text, 40), expected);
+}
+
+#[track_caller]
+fn assert_stays(text: &str) {
+    assert_formats(text, text);
+}
+
+#[test]
+fn breaks_full_lines_at_the_best_punctuation() {
+    assert_formats(
+        "One.\nTwo ends here. Then a much longer one that\nneeds two lines (as you see).\n",
+        "One. Two ends here.\nThen a much longer one that\nneeds two lines (as you see).\n",
+    );
+    // `e.g.` and `i.e.` end no sentence.
+    assert_formats(
+        "Many systems, e.g. these two or three, stay up.\n",
+        "Many systems, e.g. these two or three,\nstay up.\n",
+    );
+}
+
+#[test]
+fn comments_stay_out_of_the_text() {
+    assert_formats(
+        "Some text % a note\n  and more%\ntext.\n   % alone\nEnd.\n",
+        "Some text % a note\nand more%\ntext.\n% alone\nEnd.\n",
+    );
+    assert_stays("100\\% is \\url{http://a.b/c%20d} text.\n");
+}
+
+#[test]
+fn verbatim_text_stays() {
+    assert_stays("\\begin{verbatim}\n  a   b\n\n\n % c\n\\end{verbatim}\n");
+    assert_stays("\\verb|a   %  b| or \\lstinline{x   y}.\n");
+    assert_stays("\\lstnewenvironment{ml}{}{}\n\\begin{ml}\nlet  x\n  = 1\n\\end{ml}\n");
+    assert_stays("\\begin{frame}[fragile]\n  a   b\n   c\n\\end{frame}\n");
+    assert_stays("% fmtt: off\na\n  b\n% fmtt: on\n");
+    assert_stays("% tex-fmt: off\na\n  b\n% tex-fmt: on\n");
+}
+
+#[test]
+fn indents_groups_and_environments_but_not_the_document() {
+    assert_formats(
+        "\\documentclass{article}\n\\newcommand{\\a}{\nb\nc}\n\\begin{document}\n\\begin{itemize}\n\\item One\nand two.\n\\item Three.\n\\end{itemize}\n\\end{document}\n",
+        "\\documentclass{article}\n\\newcommand{\\a}{\n    b\n    c}\n\\begin{document}\n\\begin{itemize}\n    \\item One and two.\n    \\item Three.\n\\end{itemize}\n\\end{document}\n",
+    );
+}
+
+#[test]
+fn reads_environment_names_after_a_blank() {
+    assert_stays("\\begin {itemize}\n    \\item a\n\\end {itemize}\nb\n");
+}
+
+#[test]
+fn a_forgotten_brace_does_not_indent_the_rest() {
+    assert_stays("Some ({\\em text.\n\n\\section{Next}\nMore.\n");
+}
+
+/// What Overleaf's editor inserts, from `environments.ts` in its source.
+#[test]
+fn overleaf_snippets_stay() {
+    assert_stays("\\begin{itemize}\n    \\item One\n\\end{itemize}\n");
+    assert_stays("\\begin{figure}\n    \\centering\n    \\includegraphics[width=0.5\\linewidth]{a.png}\n    \\caption{Caption}\n    \\label{fig:placeholder}\n\\end{figure}\n");
+    assert_stays("\\begin{table}\n    \\centering\n    \\begin{tabular}{c|c}\n        1 & 2 \\\\\n        3 & 4\n    \\end{tabular}\n    \\caption{Caption}\n    \\label{tab:placeholder}\n\\end{table}\n");
+}
+
+#[test]
+fn lines_up_columns_only_where_there_are_blanks() {
+    assert_formats(
+        "\\begin{tabular}{ll}\n\\hline\na & long & c \\\\\nlong & b & c\\\\\n& b & c\n\\end{tabular}\n",
+        "\\begin{tabular}{ll}\n    \\hline\n    a    & long & c   \\\\\n    long & b    & c\\\\\n         & b    & c\n\\end{tabular}\n",
+    );
+    assert_formats(
+        "\\begin{tabular}{ll}\na&b\\\\\nlong&b\\\\\n\\end{tabular}\n",
+        "\\begin{tabular}{ll}\n    a&b\\\\\n    long&b\\\\\n\\end{tabular}\n",
+    );
+}
+
+#[test]
+fn commands_on_their_own_line_stay_there() {
+    assert_stays("\\icmltitle{A Title}\n\\icmlauthor{A. Uthor}\nSome text.\n");
+    // But not if they are words of a sentence.
+    assert_formats(
+        "We saw\n\\num{3} of them and\n\\num{4} more.\n",
+        "We saw \\num{3} of them and \\num{4} more.\n",
+    );
+}
+
+/// `\ex.` reads up to an empty line, so TeX reads a second one.
+#[test]
+fn linguistic_examples_keep_two_empty_lines() {
+    assert_formats(
+        "\\ex. \\a. One\n\\b. Two\n\n\n\nText.\n\n\nMore.\n",
+        "\\ex. \\a. One\n\\b. Two\n\n\nText.\n\nMore.\n",
+    );
+}
+
+/// They may be defined as verbatim in another file.
+#[test]
+fn unknown_environments_and_bars_stay() {
+    assert_stays("\\begin{prompt}\nStep 1\n  Step  2\n\\end{prompt}\n");
+    assert_stays("\\begin{Sinput}\n> a % b\n   c\n\\end{Sinput}\n");
+    for code in [
+        "\\co|aaaa bbbb  cccc|",
+        "\\verb |aaaa bbbb  cccc|",
+        "see |aaaa bbbb  cccc|",
+    ] {
+        assert!(stable(&format!("{code}\n"), 5).contains("aaaa bbbb  cccc"));
+    }
+    for before in [
+        "\\hypersetup{a=b}\n",
+        "\\newcommand{\\b}{\\begin{prompt}}\n",
+        "\\def\\x{\n",
+    ] {
+        for name in ["prompt", "lstlisting"] {
+            let code = format!("\\begin{{{name}}}\na\n  b  c\n\\end{{{name}}}\n");
+            let text = format!("{before}\\begin{{document}}\n{code}\\end{{document}}\n");
+            assert!(stable(&text, 80).contains("}\na\n  b  c\n\\end"), "{text}");
+        }
+    }
+    // `\newtheorem` makes environments for running text.
+    assert_formats(
+        "\\newtheorem{mine}{Mine}\n\\begin{mine}\na\nb\n\\end{mine}\n",
+        "\\newtheorem{mine}{Mine}\n\\begin{mine}\n    a b\n\\end{mine}\n",
+    );
+}
+
+#[test]
+fn a_fragile_frame_ends_on_a_line_of_its_own() {
+    assert_stays("\\begin{frame}[fragile]\nx \\end{frame} y\n  z\n\\end{frame}\n");
+}
+
+#[test]
+fn leaves_texts_that_change_what_blanks_mean() {
+    assert_eq!(
+        format_latex("{\\obeylines a\nb}\n", 80),
+        Err(Unformattable::ChangesBlanks("\\obeylines".into()))
+    );
+    assert!(format_latex("\\begin{obeylines}\na\nb\n\\end{obeylines}\n", 80).is_err());
+    assert!(format_latex("a\rb\n", 80).is_err());
+    assert!(format_latex("% \\obeylines\na\nb\n", 80).is_ok());
+}
+
+#[test]
+fn keeps_windows_line_ends() {
+    assert_formats("a\r\nb\r\n\r\n\r\nc\r\n", "a b\r\n\r\nc\r\n");
+}
+
+/// `format_latex` refuses a result that TeX would read differently, so this
+/// also checks that no combination of these leads to one.
+#[test]
+fn random_texts_are_stable_and_read_the_same() {
+    const PARTS: &[&str] = &[
+        "word",
+        "word",
+        "a",
+        "and",
+        "end.",
+        "e.g.,",
+        "so)",
+        "(as",
+        "字。",
+        "\\emph{one two}",
+        "\\cite{a, b}",
+        "\\name",
+        "\\todo{x}",
+        "\\own{x y}",
+        "\\label{l}",
+        "$a + b$",
+        "$",
+        "$$",
+        "\\[",
+        "\\]",
+        "\\(",
+        "\\)",
+        "{",
+        "}",
+        "[",
+        "]",
+        "\\begin{itemize}",
+        "\\end{itemize}",
+        "\\item",
+        "\\item[x]",
+        "\\begin{tabular}{ll}",
+        "\\end{tabular}",
+        "&",
+        "a&b",
+        "\\\\",
+        "\\\\[2pt]",
+        "\\&",
+        "\\%",
+        "% note",
+        "%",
+        "%\\item",
+        "\\section{A title}",
+        "\\section{",
+        "\\def\\x#1{",
+        "\\ ",
+        "\\",
+        "\\verb|a  b|",
+        "\\verb",
+        "\\begin{verbatim}\n a  %b\n\\end{verbatim}",
+        "\\newcommand{\\z}",
+        "\\ex.",
+        "\\b.",
+        "\\begin",
+        "\\end{",
+        "~",
+        "\\url{a%b}",
+        "\\begin{document}",
+        "\\caption{A",
+        "\\multicolumn{2}{c}{x}",
+        "\\hline",
+        "\\let\\y\\z",
+        "\\begin{align}",
+        "|",
+        "|a  b|",
+        "\\co|a b%|",
+        "\\verb |a  b|",
+        "\\begin{prompt}",
+        "\\end{prompt}",
+        "\\begin{prompt}\n a  %b\n   c\n\\end{prompt}",
+        "% fmtt: off",
+        "% fmtt: on",
+        "\\end{align}",
+    ];
+    const BLANKS: &[&str] = &[
+        " ", " ", " ", "", "  ", "\t", "\n", "\n", " \n  ", "\n\n", "\n \n\n",
+    ];
+    let mut state = 0x1e37_79b9_7f4a_7c17_u64;
+    let mut below = |n: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % n as u64) as usize
+    };
+    for _ in 0..20_000 {
+        let text: String = (0..below(24))
+            .flat_map(|_| [PARTS[below(PARTS.len())], BLANKS[below(BLANKS.len())]])
+            .collect();
+        stable(&text, [0, 1, 20, 40, 80][below(5)]);
+    }
+}

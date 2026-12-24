@@ -16,8 +16,6 @@ const MARKDOWN_SINGLE_LINE_STARTS: [&str; 2] = [
 /// List items and quotes.
 const MARKDOWN_MULTI_LINE_STARTS: [&str; 3] =
     [r"[-*+](?:[ \t\r\n]|$)", r"\d+[.)](?:[ \t\r\n]|$)", ">"];
-const LATEX_MULTI_LINE_STARTS: [&str; 1] = [r"\\"];
-const LATEX_IGNORE_LINE_STARTS: [&str; 1] = ["%"];
 
 impl ParagraphStarts {
     pub fn single_line_matches(&self, text: &str) -> bool {
@@ -43,10 +41,9 @@ impl ParagraphStarts {
 
     /// Whether an output line of `word` then `rest` would be read as a heading,
     /// list item, etc.
-    /// `\`-started words are left alone: breaking before LaTeX commands is
-    /// normal. Ignore-line (`%`) starts are not checked either; both are LaTeX.
+    /// Ignore-line starts are not checked.
     pub(crate) fn starts_line(&self, word: &str, rest: &str, buffer: &mut String) -> bool {
-        if word.starts_with('\\') || (self.single_line.is_none() && self.multi_line.is_none()) {
+        if self.single_line.is_none() && self.multi_line.is_none() {
             return false;
         }
         buffer.clear();
@@ -56,20 +53,15 @@ impl ParagraphStarts {
     }
 
     /// Generate using configuration presets.
-    pub fn preset(markdown_friendly: bool, latex_friendly: bool) -> Result<Self, regex::Error> {
+    pub fn preset(markdown_friendly: bool) -> Result<Self, regex::Error> {
         let mut single_line = Vec::new();
         let mut multi_line = Vec::new();
-        let mut ignore_line = Vec::new();
 
         if markdown_friendly {
             single_line.extend(MARKDOWN_SINGLE_LINE_STARTS);
             multi_line.extend(MARKDOWN_MULTI_LINE_STARTS);
         }
-        if latex_friendly {
-            multi_line.extend(LATEX_MULTI_LINE_STARTS);
-            ignore_line.extend(LATEX_IGNORE_LINE_STARTS);
-        }
-        Self::try_from_str_slices(&single_line, &multi_line, &ignore_line)
+        Self::try_from_str_slices(&single_line, &multi_line, &[])
     }
 
     pub fn try_from_str_slices(

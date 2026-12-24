@@ -4,12 +4,13 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, trace};
 
+pub mod latex;
 pub mod paragraph_start;
 pub mod paragraphs;
 pub mod split_points;
 pub mod words;
 
-pub use crate::{paragraph_start::ParagraphStarts, paragraphs::Hanging};
+pub use crate::{latex::format_latex, paragraph_start::ParagraphStarts, paragraphs::Hanging};
 use {paragraphs::*, split_points::*, words::*};
 
 /// Wrap the paragraphs of `text`. The words and paragraphs stay the same, and

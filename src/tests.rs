@@ -5,10 +5,11 @@ use tracing_subscriber::EnvFilter;
 use super::*;
 
 mod format;
+mod latex;
 mod properties;
 
 fn markdown_paragraph_starts() -> ParagraphStarts {
-    ParagraphStarts::preset(true, false).expect("Preset regex is incorrect.")
+    ParagraphStarts::preset(true).expect("Preset regex is incorrect.")
 }
 
 #[test]
@@ -32,28 +33,6 @@ fn markdown_regex() {
     assert!(multi_line.is_match("- lorem\nblah"));
     assert!(multi_line.is_match("* lorem\nblah"));
     assert!(multi_line.is_match("1. lorem\nblah"));
-}
-
-fn latex_paragraph_starts() -> ParagraphStarts {
-    ParagraphStarts::preset(false, true).expect("Preset regex is incorrect.")
-}
-
-#[test]
-fn latex_regex() {
-    let ParagraphStarts {
-        single_line: _,
-        multi_line: Some(multi_line),
-        ignore_line: Some(ignore_line),
-    } = latex_paragraph_starts()
-    else {
-        panic!("Should have regex.")
-    };
-
-    assert!(multi_line.is_match("\\Rightarrow x^2\n\\"));
-    assert!(multi_line.is_match("\\input{intro}"));
-
-    assert!(ignore_line.is_match("%blah\nblah"));
-    assert!(ignore_line.is_match("% blah"));
 }
 
 #[test]

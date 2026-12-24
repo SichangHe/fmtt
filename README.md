@@ -12,7 +12,8 @@ the formatting is more consistent, resulting in smaller diffs.
     1. sub-sentence ends like `,`, sub-sentence starts like `(`, and
         sentence-connection words like `and`.
 - Limited support for abbreviations using heuristics.
-- Formatting twice changes nothing, except around `\`/`%` words with `-l`.
+- Formatting twice changes nothing.
+- LaTeX mode that keeps the PDF the same.
 
 ## Installation
 
@@ -67,9 +68,9 @@ Options:
           Setting this flag also causes `--hanging-config` to default to `hang`.
 
   -l, --latex-friendly
-          Ignore `%`-started lines;
-          treat `\` started lines as paragraph starts.
-          Useful for LaTeX.
+          Format LaTeX: indent groups and environments and refill running text.
+          Only change blanks that TeX reads the same, so the PDF stays the same.
+          Leave lines between `% fmtt: off` and `% fmtt: on` alone.
 
   -h, --help
           Print help (see a summary with '-h')
@@ -167,25 +168,47 @@ content
 For a full Markdown formatter, see [FMTM](https://github.com/SichangHe/fmtm).
 FMTM is used to format this document.
 
-LaTeX-friendly mode:
+LaTeX mode:
 
 ```sh
-$ echo "
-\begin{figure}
-    \centering
-    \includegraphics[width=0.9\linewidth]{figs/fig-name.pdf}
-    \caption{Lorem ipsum dolor sit amet, qui minim labore adipisicing minim sint cillum sint consectetur cupidatat.\texdtbf{lorem ipsum dolor sit amet}}
-    \label{fig:lorem}
-\end{figure}
-" | fmtt -l
-
+$ fmtt -l -f example.tex
 \begin{figure}
     \centering
     \includegraphics[width=0.9\linewidth]{figs/fig-name.pdf}
     \caption{Lorem ipsum dolor sit amet,
-    qui minim labore adipisicing minim sint cillum sint consectetur
-    cupidatat.\texdtbf{lorem ipsum dolor sit amet}}
+        qui minim labore adipisicing minim sint cillum sint consectetur
+        cupidatat. \textbf{Lorem ipsum dolor sit amet.}} % Too long?
     \label{fig:lorem}
 \end{figure}
-
+\begin{itemize}
+    \item Lorem ipsum dolor sit amet, consectetur adipiscing elit,
+    sed do eiusmod tempor.
+\end{itemize}
 ```
+
+LaTeX mode only changes blanks that TeX reads the same, checks its own result,
+and leaves the file as it is, with a warning, if in doubt.
+Comments, verbatim text, displayed math, and table rows keep their lines.
+Environments that are neither standard nor from `\newtheorem` stay as they are,
+since they may be verbatim.
+If your own command reads `{text}` verbatim, put `% fmtt: off` and `% fmtt: on`
+around its uses.
+Coauthors who use other formatters get nearly the same result with:
+
+```toml
+# tex-fmt.toml
+tabsize = 4
+wrap = false
+```
+
+```yaml
+# latexindent.yaml
+defaultIndent: "    "
+indentAfterItems:
+    itemize: 0
+    enumerate: 0
+    description: 0
+    list: 0
+```
+
+See [the design of LaTeX mode](docs/latex.md) for why.

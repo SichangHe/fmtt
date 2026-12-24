@@ -28,8 +28,6 @@ const WORDS: &[&str] = &[
 const MARKDOWN: &[&str] = &[
     "-", "*", "+", "#", "##", "1.", "2)", "---", "===", "=", "***", ">", ">=",
 ];
-/// Left to LaTeX mode, which does not promise a stable result with them.
-const LATEX: &[&str] = &["%", "%note", "\\item", "\\\\"];
 const INDENTATIONS: &[&str] = &["", "", "", " ", "  ", "    ", "\t", "  \t", "\r", "\u{c}"];
 const BREAKS: &[&str] = &[
     " ",
@@ -65,7 +63,7 @@ impl Random {
     }
 }
 
-fn random_text(random: &mut Random, latex_words: bool) -> String {
+fn random_text(random: &mut Random) -> String {
     let mut text = String::new();
     let deep = " ".repeat(700);
     if random.below(8) == 0 {
@@ -75,7 +73,6 @@ fn random_text(random: &mut Random, latex_words: bool) -> String {
     for _ in 0..random.below(40) {
         let pool = match random.below(10) {
             0 | 1 => MARKDOWN,
-            2 if latex_words => LATEX,
             _ => WORDS,
         };
         text.push_str(random.pick(pool));
@@ -105,26 +102,23 @@ fn blocks(text: &str) -> Vec<Vec<&str>> {
         .collect()
 }
 
-fn check(latex: bool, seeds: std::ops::Range<u64>) {
+#[test]
+fn properties_plain_and_markdown() {
     let starts: Vec<_> = [false, true]
-        .map(|markdown| ParagraphStarts::preset(markdown, latex).expect("Preset."))
+        .map(|markdown| ParagraphStarts::preset(markdown).expect("Preset."))
         .into();
-    for seed in seeds {
+    for seed in 1..1_500_u64 {
         let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        let latex_words = latex && seed % 2 == 0;
-        let text = random_text(&mut random, latex_words);
+        let text = random_text(&mut random);
         let width = WIDTHS[random.below(WIDTHS.len())];
         for (markdown, starts) in starts.iter().enumerate() {
             for hanging in [Hanging::Disallow, Hanging::Flatten, Hanging::Hang] {
                 let once = format(&text, width, hanging, starts).concat();
                 let case = format_args!(
-                    "seed {seed} width {width} {hanging:?} markdown {markdown} latex {latex}\n{text:?}\n{once:?}"
+                    "seed {seed} width {width} {hanging:?} markdown {markdown}\n{text:?}\n{once:?}"
                 );
                 assert_eq!(words(&text), words(&once), "{case}");
                 assert_eq!(blocks(&text), blocks(&once), "{case}");
-                if latex_words {
-                    continue;
-                }
                 let twice = format(&once, width, hanging, starts).concat();
                 assert_eq!(once, twice, "{case}");
                 for line in once.lines() {
@@ -143,16 +137,6 @@ fn check(latex: bool, seeds: std::ops::Range<u64>) {
 }
 
 #[test]
-fn properties_plain_and_markdown() {
-    check(false, 1..1_500);
-}
-
-#[test]
-fn properties_latex() {
-    check(true, 1..1_500);
-}
-
-#[test]
 fn markdown_blocks_survive() {
     let text = "## A rather long heading here\nx = 1 - 2 + 3 # 4 1. 5 > 6\n\t+ a\n> b\n> c\n---\n";
     let once = format(text, 8, Hanging::Hang, &markdown_paragraph_starts()).concat();
@@ -163,14 +147,15 @@ fn markdown_blocks_survive() {
 }
 
 #[test]
-fn comments_are_never_wrapped() {
+fn ignored_lines_are_never_wrapped() {
+    let starts = ParagraphStarts::try_from_str_slices(&[], &[], &["%"]).expect("Regex.");
     let comment = "  % a comment longer than the width\n";
     for text in [
         comment.to_owned(),
         format!("{comment}\nb\n"),
         format!("{comment}    b\n"),
     ] {
-        let once = format(&text, 8, Hanging::Disallow, &latex_paragraph_starts()).concat();
+        let once = format(&text, 8, Hanging::Disallow, &starts).concat();
         assert!(once.starts_with(comment), "{once:?}");
     }
 }

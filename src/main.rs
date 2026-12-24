@@ -23,12 +23,22 @@ fn main() -> Result<()> {
     };
 
     let paragraph_starts = app.paragraph_starts()?;
-    let formatted = format(
-        &input,
-        app.line_width,
-        app.hanging_config(),
-        &paragraph_starts,
-    );
+    let latex = app
+        .latex_friendly
+        .then(|| format_latex(&input, app.line_width));
+    let formatted = match &latex {
+        Some(Ok(formatted)) => vec![formatted.as_str()],
+        Some(Err(why)) => {
+            eprintln!("fmtt: left as is: {why}.");
+            vec![input.as_str()]
+        }
+        None => format(
+            &input,
+            app.line_width,
+            app.hanging_config(),
+            &paragraph_starts,
+        ),
+    };
 
     if let (true, Some(filename)) = (app.change_in_place, &app.filename) {
         if formatted.concat() != input {
@@ -155,16 +165,17 @@ Setting this flag also causes `--hanging-config` to default to `hang`."#
         short,
         long,
         default_value = "false",
-        help = r#"Ignore `%`-started lines;
-treat `\` started lines as paragraph starts.
-Useful for LaTeX."#
+        conflicts_with_all = ["markdown_friendly", "hanging_config"],
+        help = r#"Format LaTeX: indent groups and environments and refill running text.
+Only change blanks that TeX reads the same, so the PDF stays the same.
+Leave lines between `% fmtt: off` and `% fmtt: on` alone."#
     )]
     latex_friendly: bool,
 }
 
 impl App {
     fn paragraph_starts(&self) -> Result<ParagraphStarts> {
-        ParagraphStarts::preset(self.markdown_friendly, self.latex_friendly)
+        ParagraphStarts::preset(self.markdown_friendly)
             .context("Failed to build special paragraph starts handler.")
     }
 

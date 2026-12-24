@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- [**breaking**] `-l` formats LaTeX with its own reader, `format_latex`:
+    it indents, keeps comments, and does not change the PDF.
+    `ParagraphStarts::preset` lost its LaTeX option.
+
 ## [0.8.0](https://github.com/SichangHe/fmtt/compare/v0.7.0...v0.8.0) - 2024-09-03
 
 ### Added
