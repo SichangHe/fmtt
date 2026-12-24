@@ -35,11 +35,12 @@ fn tokens(text: &str) -> Vec<Token<'_>> {
 
 fn read_line<'a>(line: &'a str, tokens: &mut Vec<Token<'a>>) {
     let mut state = State::NewLine;
+    let mut ends_input = false;
     let mut rest = line;
     while let Some(char) = rest.chars().next() {
         let mut n_byte = char.len_utf8();
         match char {
-            '%' => return,
+            '%' => break,
             ' ' | '\t' => {
                 if state == State::MidLine {
                     push_space(tokens);
@@ -55,6 +56,7 @@ fn read_line<'a>(line: &'a str, tokens: &mut Vec<Token<'a>>) {
                 };
                 n_byte += verbatim_len(&name[..n_letter], &rest[n_byte..]);
                 tokens.push(Token::Command(&rest[..n_byte]));
+                ends_input |= &name[..n_letter] == "endinput";
                 state = match n_letter > 0 || name.starts_with([' ', '\t']) {
                     true => State::SkipBlanks,
                     false => State::MidLine,
@@ -66,6 +68,14 @@ fn read_line<'a>(line: &'a str, tokens: &mut Vec<Token<'a>>) {
             }
         }
         rest = &rest[n_byte..];
+    }
+    if ends_input {
+        // TeX does not read the next line.
+        tokens.push(Token::Char('\n'));
+        return;
+    }
+    if rest.starts_with('%') {
+        return;
     }
     match state {
         State::NewLine if tokens.last() != Some(&Token::Paragraph) => {
@@ -133,6 +143,7 @@ mod tests {
             ("a b\n", "ab\n"),
             ("a\nb\n", "a\n\nb\n"),
             ("a % x\nb\n", "a % x b\n"),
+            ("\\endinput\nb\n", "\\endinput b\n"),
             ("a%\nb\n", "a %\nb\n"),
             ("\\\\\na\n", "\\\\a\n"),
             ("% x\n\nb\n", "% x\nb\n"),

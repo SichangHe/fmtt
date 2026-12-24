@@ -131,6 +131,11 @@ fn inline_data_tables_keep_lines() {
 }
 
 #[test]
+fn nothing_joins_the_line_that_ends_the_input() {
+    assert_stays("a\n\\endinput\nb\n");
+}
+
+#[test]
 fn deep_nesting_does_not_blow_up() {
     let text = "{ a\n\n".repeat(20_000);
     assert!(format_latex(&text, 80).unwrap().len() < 5_000_000);
@@ -308,6 +313,7 @@ fn random_texts_are_stable_and_read_the_same() {
         "\\item<2->",
         "\\href {a\n b}",
         "\\url {",
+        "\\endinput",
         "\\url {a%b}",
         "|a $b%",
         "\n\n",

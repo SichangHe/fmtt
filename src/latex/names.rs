@@ -35,6 +35,7 @@ const BLOCK: &[&str] = &[
     "newblock",
     "printbibliography",
     "clearpage",
+    "endinput",
     "newpage",
     "pagebreak",
     "newline",

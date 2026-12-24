@@ -435,7 +435,7 @@ impl<'a> Scanner<'a> {
         let has_empty_line = later_lines.iter().any(|line| line.trim().is_empty());
         let has_own_end = inner.split('\\').skip(1).any(|command| {
             let name = letters(command);
-            is_inline_verbatim(name) || matches!(name, "begin" | "end")
+            is_inline_verbatim(name) || matches!(name, "begin" | "end" | "endinput")
         });
         (!is_math && is_balanced && !has_own_end && !has_empty_line && !is_commented)
             .then_some(inner.len() + 2)
@@ -506,6 +506,12 @@ impl<'a> Scanner<'a> {
         match name {
             "begin" => return self.read_begin(),
             "end" => return self.read_end(),
+            "endinput" => {
+                // TeX reads this line to its end, then no more.
+                self.take_while(|char| char != '\n');
+                self.after_comment = true;
+                return;
+            }
             _ => {}
         }
         self.is_closing = false;
@@ -628,7 +634,7 @@ impl<'a> Scanner<'a> {
             let may_be_comment = copied
                 .rsplit('\n')
                 .next()
-                .is_some_and(|end| end.contains('%'));
+                .is_some_and(|end| end.contains('%') || end.contains("\\endinput"));
             if is_fragile || may_be_comment {
                 self.take_while(|char| char != '\n');
                 self.after_comment = true;
