@@ -12,8 +12,8 @@ pub mod words;
 pub use crate::{paragraph_start::ParagraphStarts, paragraphs::Hanging};
 use {paragraphs::*, split_points::*, words::*};
 
-// 🧑 "formatting must never change what a text means, must give the same result
-// when run twice, must not lose text or crash on odd input."
+/// Wrap the paragraphs of `text`. The words and paragraphs stay the same, and
+/// formatting the result again returns it unchanged.
 pub fn format<'a>(
     text: &'a str,
     line_width: usize,
