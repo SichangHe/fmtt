@@ -9,6 +9,8 @@ use super::{
 use crate::words::{word_sentence_position, SentencePosition};
 
 pub const INDENT: usize = 4;
+/// Text with thousands of open groups would become huge.
+pub const MAX_DEPTH: usize = 40;
 
 /// Chunks that stay on one line, and how good it is to end the line before them.
 struct Piece {
@@ -67,7 +69,7 @@ fn write_filled(
     let pieces = pieces(chunks, range);
     let mut line = 0;
     while line < pieces.len() {
-        let indent = chunks[pieces[line].first].depth * INDENT;
+        let indent = chunks[pieces[line].first].depth.min(MAX_DEPTH) * INDENT;
         let mut n_char = indent + pieces[line].n_char;
         let mut next = line + 1;
         while next < pieces.len() && n_char + 1 + pieces[next].n_char <= line_width {

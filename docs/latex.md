@@ -28,7 +28,7 @@
     - Check: read the source and the result with separate code, and compare
         - Shares no code with the scanner. Its list of commands with a
             verbatim argument must be kept in step by hand
-        - Cannot see verbatim text that neither side knows
+        - Cannot see verbatim text that it does not know, such as `|text|`
         - Not the same → return the source and say so
 - When unsure whether TeX reads text verbatim, copy it
     - Only environments with standard names or from `\newtheorem` are formatted.

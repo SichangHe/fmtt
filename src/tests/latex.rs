@@ -94,6 +94,22 @@ fn lines_up_columns_only_where_there_are_blanks() {
 }
 
 #[test]
+fn an_interval_does_not_indent_the_next_paragraph() {
+    assert_formats("In \\R[0,1) for\n\na\nb\n", "In \\R[0,1) for\n\na b\n");
+}
+
+#[test]
+fn deep_nesting_does_not_blow_up() {
+    let text = "{ a\n\n".repeat(20_000);
+    assert!(format_latex(&text, 80).unwrap().len() < 5_000_000);
+}
+
+#[test]
+fn a_brace_on_a_line_of_its_own_stays_there() {
+    assert_stays("\\hidden{\n    Some text.\n}\n");
+}
+
+#[test]
 fn commands_on_their_own_line_stay_there() {
     assert_stays("\\icmltitle{A Title}\n\\icmlauthor{A. Uthor}\nSome text.\n");
     // But not if they are words of a sentence.
@@ -135,6 +151,10 @@ fn unknown_environments_and_bars_stay() {
             assert!(stable(&text, 80).contains("}\na\n  b  c\n\\end"), "{text}");
         }
     }
+    let code = "\\co|a $b { c% d|";
+    assert!(stable(&format!("{}\n", code.replace('{', "")), 5).contains("|a $b  c% d|"));
+    let text = "\\NewDocumentCommand{\\co}{v}{}\n\\co{aaaa bbbb  cccc}\n";
+    assert_eq!(stable(text, 5), text);
     // `\newtheorem` makes environments for running text.
     assert_formats(
         "\\newtheorem{mine}{Mine}\n\\begin{mine}\na\nb\n\\end{mine}\n",
@@ -232,6 +252,8 @@ fn random_texts_are_stable_and_read_the_same() {
         "\\begin{align}",
         "|",
         "|a  b|",
+        "|a $b%",
+        "\n\n",
         "\\co|a b%|",
         "\\verb |a  b|",
         "\\begin{prompt}",

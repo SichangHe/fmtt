@@ -27,7 +27,6 @@ const BLOCK: &[&str] = &[
     "input",
     "include",
     "subfile",
-    "includegraphics",
     "maketitle",
     "tableofcontents",
     "appendix",

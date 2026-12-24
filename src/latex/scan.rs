@@ -27,6 +27,12 @@ static THEOREM_ENVIRONMENTS: LazyLock<Regex> = LazyLock::new(|| {
     .expect("Valid regex.")
 });
 
+/// Commands that define commands with a verbatim argument, `v`.
+static VERBATIM_COMMANDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\\\w+DocumentCommand\s*\{?\s*\\([a-zA-Z]+)\s*\}?\s*\{[^{}]*v[^{}]*\}")
+        .expect("Valid regex.")
+});
+
 /// Commands that make a character start and end verbatim text.
 static VERBATIM_CHARS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -115,6 +121,7 @@ struct Scanner<'a> {
     depth: usize,
     verbatim_environments: HashSet<&'a str>,
     theorem_environments: HashSet<&'a str>,
+    verbatim_commands: HashSet<&'a str>,
     verbatim_chars: Vec<char>,
     /// Commands with arguments that occur within a sentence in this text.
     inline_commands: HashSet<&'a str>,
@@ -151,6 +158,11 @@ impl<'a> Scanner<'a> {
                 .filter_map(|names| names.get(1))
                 .map(|name| name.as_str())
                 .collect(),
+            verbatim_commands: VERBATIM_COMMANDS
+                .captures_iter(text)
+                .filter_map(|names| names.get(1))
+                .map(|name| name.as_str())
+                .collect(),
             verbatim_chars: VERBATIM_CHARS
                 .captures_iter(text)
                 .filter_map(|names| names[1].chars().next())
@@ -166,12 +178,16 @@ impl<'a> Scanner<'a> {
             if self.rest().is_empty() {
                 // TeX adds a line end if the last line has none.
                 let n_line_end = n_line_end(blanks) + usize::from(!blanks.ends_with('\n'));
-                return (chunks, n_line_end > 1);
+                let ends_with_empty_line = match chunks.is_empty() {
+                    true => !blanks.is_empty(),
+                    false => n_line_end > 1,
+                };
+                return (chunks, ends_with_empty_line);
             }
             let last = chunks.last().map(|chunk| chunk.text);
             let gap = self.gap(last, blanks);
             if matches!(gap, Gap::Paragraph { .. }) {
-                self.end_inline_math();
+                self.end_paragraph();
                 self.in_example = false;
             }
             self.after_structure = false;
@@ -222,8 +238,11 @@ impl<'a> Scanner<'a> {
         self.frames.iter().filter(|frame| frame.is_indented).count()
     }
 
-    fn end_inline_math(&mut self) {
-        while matches!(self.frames.last(), Some(frame) if frame.opener == Opener::InlineMath) {
+    /// End what does not go on after an empty line, such as a formula, or the
+    /// `[` of an interval that looks like an argument.
+    fn end_paragraph(&mut self) {
+        while matches!(self.frames.last(), Some(frame) if matches!(frame.opener, Opener::InlineMath | Opener::Bracket))
+        {
             self.pop();
         }
     }
@@ -261,6 +280,8 @@ impl<'a> Scanner<'a> {
             || self.keeps_lines()
             || self.after_item
             || self.is_defining()
+            || last.ends_with('{') && !last.ends_with("\\{")
+            || self.rest().starts_with('}')
             || last.ends_with('\\')
             || last.ends_with("\\ ")
             || last.ends_with(is_cjk)
@@ -346,8 +367,13 @@ impl<'a> Scanner<'a> {
                 }
                 '$' => self.read_dollar(),
                 '|' if self.bar_len().is_some() => {
-                    self.take(self.bar_len().unwrap_or(1));
+                    let copied = self.take(self.bar_len().unwrap_or(1));
                     self.end_block();
+                    if copied.replace("\\%", "").contains('%') {
+                        // The rest of the line may be a comment.
+                        self.take_while(|char| char != '\n');
+                        self.after_comment = true;
+                    }
                 }
                 _ if self.verbatim_chars.contains(&char) => {
                     self.take(char.len_utf8());
@@ -377,6 +403,11 @@ impl<'a> Scanner<'a> {
             n_open += i32::from(char == '{') - i32::from(char == '}');
             n_open >= 0
         }) && n_open == 0;
+        // A comment would go on up to the line end.
+        let is_commented = inner
+            .replace("\\%", "")
+            .rsplit_once('\n')
+            .is_some_and(|(before, _)| before.contains('%'));
         let mut later_lines = inner.split('\n').skip(1).collect::<Vec<_>>();
         later_lines.pop();
         let has_empty_line = later_lines.iter().any(|line| line.trim().is_empty());
@@ -384,7 +415,7 @@ impl<'a> Scanner<'a> {
             let name = letters(command);
             is_inline_verbatim(name) || matches!(name, "begin" | "end")
         });
-        (!is_math && is_balanced && !has_own_end && !has_empty_line && !inner.contains(['%', '$']))
+        (!is_math && is_balanced && !has_own_end && !has_empty_line && !is_commented)
             .then_some(inner.len() + 2)
     }
 
@@ -459,7 +490,7 @@ impl<'a> Scanner<'a> {
         if is_heading(name) && !self.keeps_lines() {
             self.end_forgotten_groups();
         }
-        if is_inline_verbatim(name) {
+        if is_inline_verbatim(name) || self.verbatim_commands.contains(name) {
             self.end_block();
             return self.read_inline_verbatim(name);
         }

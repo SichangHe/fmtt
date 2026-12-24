@@ -108,7 +108,7 @@ fn line_up(chunks: &[Chunk], rows: &[Row], line_width: usize, n_blank: &mut Hash
             *width = n_char.max(*width);
         }
     }
-    let indent = chunks[rows[0].cells[0].0].depth * super::fill::INDENT;
+    let indent = chunks[rows[0].cells[0].0].depth.min(super::fill::MAX_DEPTH) * super::fill::INDENT;
     let n_aligned = indent + widths.iter().map(|width| width + 1).sum::<usize>() + 2;
     let n_longest = rows
         .iter()
