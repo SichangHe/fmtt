@@ -31,6 +31,8 @@ pub fn format<'a>(
 }
 
 #[cfg(feature = "py")]
+// `pyo3` 0.22 generates such conversions.
+#[allow(clippy::useless_conversion)]
 #[pyo3::pymodule]
 mod _lowlevel {
     use pyo3::{exceptions::PyValueError, prelude::*};
