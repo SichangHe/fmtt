@@ -59,8 +59,8 @@ mod _lowlevel {
         multi_line_starts: Vec<String>,
         ignore_line_starts: Vec<String>,
     ) -> PyResult<String> {
-        let hanging_config = serde_json::from_str(hanging_config)
-            .map_err(|why| PyValueError::new_err(format!("{why}")))?;
+        let hanging_config = <Hanging as clap::ValueEnum>::from_str(hanging_config, false)
+            .map_err(PyValueError::new_err)?;
         let paragraph_starts = ParagraphStarts::try_from_str_slices(
             &borrowed_str_slice(&single_line_starts),
             &borrowed_str_slice(&multi_line_starts),
