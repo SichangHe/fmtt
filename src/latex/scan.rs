@@ -380,9 +380,15 @@ impl<'a> Scanner<'a> {
                     self.end_block();
                     self.read_until_same_line(char);
                 }
-                '<' if self.overlay_len().is_some() => {
-                    self.take(self.overlay_len().unwrap_or(1));
-                }
+                '<' => match self.overlay_len() {
+                    Some(n_byte) => {
+                        self.take(n_byte);
+                    }
+                    None => {
+                        self.take(1);
+                        self.end_block();
+                    }
+                },
                 _ => {
                     self.take(char.len_utf8());
                     if char != '*' {
@@ -644,18 +650,18 @@ impl<'a> Scanner<'a> {
     }
 
     /// Whether the text of this frame can change. Fragile ones end at the first
-    /// `\\end{frame}` alone on a line, without blanks before it.
+    /// `\end{frame}` alone on a line, without blanks before it.
     fn is_frame_movable(&self) -> bool {
         let rest = self.rest();
         let first_line = rest.split('\n').next().unwrap_or_default();
         if !first_line.contains("fragile") {
             return true;
         }
-        const END: &str = "\n\\end{frame}";
-        let is_first_end_alone = rest.find("\\end{frame}").is_some_and(|at| {
+        const END: &str = "\\end{frame}";
+        let is_first_end_alone = rest.find(END).is_some_and(|at| {
             rest[..at].ends_with('\n')
                 && !rest[..at].contains("\\begin{document}")
-                && rest[at + END.len() - 1..]
+                && rest[at + END.len()..]
                     .split('\n')
                     .next()
                     .is_some_and(|after| after.trim_matches([' ', '\t']).is_empty())
@@ -767,12 +773,30 @@ impl<'a> Scanner<'a> {
         }
     }
 
+    /// Whether the brace just read starts the rows of `\addplot table[...] {`.
+    fn is_plot_table(&self) -> bool {
+        let before = self.text[..self.at].trim_end_matches(['{', ' ', '\t', '\n']);
+        let before = match before
+            .strip_suffix(']')
+            .and_then(|rest| rest.rsplit_once('['))
+        {
+            Some((before, _)) => before.trim_end_matches([' ', '\t', '\n']),
+            None => before,
+        };
+        before.ends_with("table")
+            && before
+                .rsplit('\n')
+                .take(5)
+                .any(|line| line.contains("\\addplot"))
+    }
+
     fn open(&mut self, opener: Opener<'a>) {
         let kept = self.keeps_lines();
         let (keeps_lines, is_indented) = match opener {
             Opener::Environment(name) => (kept || keeps_lines(name), name != "document"),
             Opener::Brace | Opener::Bracket => (
                 kept || opener == Opener::Bracket
+                    || self.is_plot_table()
                     || self.command.is_some_and(|command| {
                         command.kind == CommandKind::Config || is_heading(command.name)
                     }),

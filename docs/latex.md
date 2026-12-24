@@ -39,6 +39,12 @@
         a standard name redefined to do so. Use `% fmtt: off`
 - Leave the whole file alone if it has commands that may change what blanks
     mean, such as `\obeylines`
+- Old encodings with one byte per character: bytes outside ASCII are kept
+    - More than 3 of them in a row and no `inputenc` option that names such an
+        encoding → leave the file alone. It may be Chinese or Japanese, where
+        `\` and `{` can be halves of characters
+- Fragile slides are formatted only if their `\end{frame}` stays alone on a
+    line without indentation, because beamer looks for exactly that line
 - Compatible, defined so that it can be tested
     - 4 spaces per level: Overleaf's editor indents by 4, and the lists,
         figures, and tables it inserts come out unchanged (unit test)

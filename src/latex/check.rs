@@ -88,9 +88,10 @@ fn verbatim_len(command: &str, after: &str) -> usize {
         return 0;
     }
     let mut n_open = 0;
+    let skips_blanks = !is_url || after.trim_start_matches([' ', '\t']).starts_with('{');
     let mut chars = after
         .char_indices()
-        .skip_while(|&(_, char)| char == '*' || !is_url && " \t".contains(char));
+        .skip_while(|&(_, char)| char == '*' || skips_blanks && " \t".contains(char));
     let Some((_, first)) = chars.next() else {
         return 0;
     };

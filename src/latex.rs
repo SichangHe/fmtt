@@ -60,6 +60,10 @@ pub fn format_latex(text: &str, line_width: usize) -> Result<String, Unformattab
 
 /// Like `format_latex`, also for old encodings with one byte per character.
 pub fn format_latex_bytes(text: &[u8], line_width: usize) -> Result<Vec<u8>, Unformattable> {
+    if text.contains(&0) {
+        // UTF-16, or no text at all.
+        return Err(Unformattable::UnknownEncoding);
+    }
     if let Ok(text) = std::str::from_utf8(text) {
         return format_latex(text, line_width).map(String::into_bytes);
     }
@@ -73,13 +77,14 @@ pub fn format_latex_bytes(text: &[u8], line_width: usize) -> Result<Vec<u8>, Unf
 const FIRST_NON_ASCII: u32 = 0xf780;
 
 fn decode_single_bytes(text: &[u8]) -> Option<String> {
-    // Chinese and Japanese encodings use `\\` and `{` as halves of characters.
+    // Chinese and Japanese encodings use `\` and `{` as halves of characters.
     // Only they and other alphabets have many such bytes in a row.
     let has_long_run = text
-        .split(u8::is_ascii)
+        .split(|&byte| byte == b'\n')
+        .flat_map(|line| without_comment(line).split(u8::is_ascii))
         .any(|not_ascii| not_ascii.len() > 3);
     let is_known = !has_long_run || SINGLE_BYTE_ENCODING.is_match(text);
-    (is_known && !text.contains(&0)).then(|| {
+    is_known.then(|| {
         text.iter()
             .map(|&byte| match byte.is_ascii() {
                 true => char::from(byte),
@@ -88,6 +93,11 @@ fn decode_single_bytes(text: &[u8]) -> Option<String> {
             })
             .collect()
     })
+}
+
+fn without_comment(line: &[u8]) -> &[u8] {
+    let is_comment = |&at: &usize| line[at] == b'%' && (at == 0 || line[at - 1] != b'\\');
+    &line[..(0..line.len()).find(is_comment).unwrap_or(line.len())]
 }
 
 fn encode_single_byte(char: char) -> u8 {

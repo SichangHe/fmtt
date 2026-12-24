@@ -102,6 +102,9 @@ fn keeps_old_encodings() {
     let latin1 = b"caf\xe9\nna\xefve \xa0 % \x85 \xa0\n";
     let expected = b"caf\xe9 na\xefve \xa0 % \x85 \xa0\n";
     assert_eq!(format_latex_bytes(latin1, 80).unwrap(), expected);
+    assert!(format_latex_bytes(b"a\0\n\0b\0\n\0", 80).is_err());
+    let comment = b"\xe9 % \x95\x5c\x8e\xa6\x82\xb7\x82\xe9\n";
+    assert_eq!(format_latex_bytes(comment, 80).unwrap(), comment);
     // It may be GBK or Shift JIS.
     let unknown = b"\x95\x5c\x8e\xa6\x82\xb7\x82\xe9\na\n";
     assert_eq!(
@@ -112,7 +115,19 @@ fn keeps_old_encodings() {
 
 #[test]
 fn wrapped_links_stay() {
+    assert_formats(
+        "\\url {http://x.org/a%20b} and\nthen\n",
+        "\\url {http://x.org/a%20b} and then\n",
+    );
     assert_stays("See \\href {\\base\n  10.1/x} {text}.\n");
+}
+
+/// Each line is a row.
+#[test]
+fn inline_data_tables_keep_lines() {
+    assert_stays("\\pgfplotstableread{\n    x y\n    1 2\n}\\data\n");
+    assert_stays("\\pgfplotstableread[col sep=comma]{\n    x,y\n    1,2\n}{\\data}\n");
+    assert_stays("\\addplot+[red] table[x=a] {\n    a b\n    1 2\n};\n");
 }
 
 #[test]
@@ -286,6 +301,7 @@ fn random_texts_are_stable_and_read_the_same() {
         "\\item<2->",
         "\\href {a\n b}",
         "\\url {",
+        "\\url {a%b}",
         "|a $b%",
         "\n\n",
         "\\co|a b%|",
