@@ -187,6 +187,13 @@ fn unknown_environments_and_bars_stay() {
     assert!(stable(&format!("{}\n", code.replace('{', "")), 5).contains("|a $b  c% d|"));
     let text = "\\NewDocumentCommand{\\co}{v}{}\n\\co{aaaa bbbb  cccc}\n";
     assert_eq!(stable(text, 5), text);
+    for text in [
+        "\\rinline/aaaa bbbb  cccc/\n",
+        "\\newmintinline[co]{r}{}\n\\co/aaaa bbbb  cccc/\n",
+        "\\newmint{r}{}\n\\r!aaaa bbbb  cccc!\n",
+    ] {
+        assert_eq!(stable(text, 5), text);
+    }
     // `\newtheorem` makes environments for running text.
     assert_formats(
         "\\newtheorem{mine}{Mine}\n\\begin{mine}\na\nb\n\\end{mine}\n",

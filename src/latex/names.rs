@@ -539,17 +539,10 @@ pub fn is_standard(environment: &str) -> bool {
 /// Commands whose first argument TeX reads verbatim, in braces or
 /// between two equal characters.
 pub fn is_inline_verbatim(command: &str) -> bool {
-    matches!(
-        command,
-        "verb"
-            | "Verb"
-            | "lstinline"
-            | "mintinline"
-            | "mint"
-            | "pythoninline"
-            | "url"
-            | "path"
-            | "nolinkurl"
-            | "href"
-    )
+    // `\newmintinline{r}` defines `\rinline`.
+    command.ends_with("inline") && command != "inline"
+        || matches!(
+            command,
+            "verb" | "Verb" | "mint" | "url" | "path" | "nolinkurl" | "href"
+        )
 }

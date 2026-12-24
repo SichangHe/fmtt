@@ -29,8 +29,10 @@ static THEOREM_ENVIRONMENTS: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Commands that define commands with a verbatim argument, `v`.
 static VERBATIM_COMMANDS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\\\w+DocumentCommand\s*\{?\s*\\([a-zA-Z]+)\s*\}?\s*\{[^{}]*v[^{}]*\}")
-        .expect("Valid regex.")
+    Regex::new(
+        r"\\\w+DocumentCommand\s*\{?\s*\\([a-zA-Z]+)\s*\}?\s*\{[^{}]*v[^{}]*\}|\\newmint(?:inline)?\[([a-zA-Z]+)\]|\\newmint\{([a-zA-Z]+)\}",
+    )
+    .expect("Valid regex.")
 });
 
 /// Commands that make a character start and end verbatim text.
@@ -160,7 +162,7 @@ impl<'a> Scanner<'a> {
                 .collect(),
             verbatim_commands: VERBATIM_COMMANDS
                 .captures_iter(text)
-                .filter_map(|names| names.get(1))
+                .filter_map(|names| names.iter().skip(1).flatten().next())
                 .map(|name| name.as_str())
                 .collect(),
             verbatim_chars: VERBATIM_CHARS

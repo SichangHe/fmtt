@@ -79,12 +79,7 @@ fn read_line<'a>(line: &'a str, tokens: &mut Vec<Token<'a>>) {
 /// Length of the argument that `command` reads as it is, where `%` is text.
 fn verbatim_len(command: &str, after: &str) -> usize {
     let is_url = matches!(command, "url" | "href" | "path" | "nolinkurl");
-    if !is_url
-        && !matches!(
-            command,
-            "verb" | "Verb" | "lstinline" | "mintinline" | "mint" | "pythoninline"
-        )
-    {
+    if !is_url && !matches!(command, "verb" | "Verb" | "mint") && !command.ends_with("inline") {
         return 0;
     }
     let mut n_open = 0;

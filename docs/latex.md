@@ -35,6 +35,9 @@
         Others may be defined as verbatim in another file, which we cannot see
         since the editor sends one file
     - Same for `|text|` outside formulas, after any command or none
+    - Commands that end in `inline`, such as the `\rinline` that `minted`
+        defines, are taken as verbatim
+    - Inline data tables of `pgfplots` keep their lines: each is a row
     - Not covered: a command from another file that reads `{text}` verbatim, or
         a standard name redefined to do so. Use `% fmtt: off`
 - Leave the whole file alone if it has commands that may change what blanks
@@ -45,6 +48,7 @@
         `\` and `{` can be halves of characters
 - Fragile slides are formatted only if their `\end{frame}` stays alone on a
     line without indentation, because beamer looks for exactly that line
+- Bibliography files: use [bibtex-tidy](https://github.com/FlamingTempura/bibtex-tidy)
 - Compatible, defined so that it can be tested
     - 4 spaces per level: Overleaf's editor indents by 4, and the lists,
         figures, and tables it inserts come out unchanged (unit test)
