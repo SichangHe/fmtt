@@ -15,7 +15,7 @@ crate-type = ["cdylib", "lib"]
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-pyo3 = { version = "0.22", optional = true }
+pyo3 = { version = "0.27", optional = true }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 tracing = { version = "0.1", default-features = false }
