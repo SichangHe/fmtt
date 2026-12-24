@@ -22,26 +22,24 @@ fn main() -> Result<()> {
         read_all(stdin())?
     };
 
-    let paragraph_starts = app.paragraph_starts()?;
-    let latex = app
-        .latex_friendly
-        .then(|| format_latex(&input, app.line_width));
-    let formatted = match &latex {
-        Some(Ok(formatted)) => vec![formatted.as_str()],
-        Some(Err(why)) => {
+    let formatted = if app.latex_friendly {
+        format_latex_bytes(&input, app.line_width).unwrap_or_else(|why| {
             eprintln!("fmtt: left as is: {why}.");
-            vec![input.as_str()]
-        }
-        None => format(
-            &input,
+            input.clone()
+        })
+    } else {
+        format(
+            std::str::from_utf8(&input)?,
             app.line_width,
             app.hanging_config(),
-            &paragraph_starts,
-        ),
+            &app.paragraph_starts()?,
+        )
+        .concat()
+        .into_bytes()
     };
 
     if let (true, Some(filename)) = (app.change_in_place, &app.filename) {
-        if formatted.concat() != input {
+        if formatted != input {
             replace_file(filename, &formatted)
                 .with_context(|| format!("Rewrite `{}`.", filename.display()))?;
         }
@@ -52,18 +50,16 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn read_all(from: impl Read) -> Result<String> {
+fn read_all(from: impl Read) -> Result<Vec<u8>> {
     let mut input = Vec::with_capacity(4096);
     let mut from = BufReader::new(from);
     from.read_to_end(&mut input)?;
-    Ok(String::from_utf8(input)?)
+    Ok(input)
 }
 
-fn write_all(to: impl Write, formatted: &[&str]) -> Result<()> {
+fn write_all(to: impl Write, formatted: &[u8]) -> Result<()> {
     let mut to = BufWriter::new(to);
-    for blob in formatted {
-        to.write_all(blob.as_bytes())?;
-    }
+    to.write_all(formatted)?;
     to.flush()?;
 
     Ok(())
@@ -74,7 +70,7 @@ fn write_all(to: impl Write, formatted: &[&str]) -> Result<()> {
 /// then rename it over that file, keeping symlinks and permissions.
 /// Hard-linked files are refused because renaming would split them,
 /// and writing in place could leave half a file.
-fn replace_file(path: &Path, formatted: &[&str]) -> Result<()> {
+fn replace_file(path: &Path, formatted: &[u8]) -> Result<()> {
     let path = path.canonicalize()?;
     let metadata = path.metadata()?;
     ensure!(metadata.is_file(), "Not a regular file.");

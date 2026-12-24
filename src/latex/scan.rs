@@ -380,6 +380,9 @@ impl<'a> Scanner<'a> {
                     self.end_block();
                     self.read_until_same_line(char);
                 }
+                '<' if self.overlay_len().is_some() => {
+                    self.take(self.overlay_len().unwrap_or(1));
+                }
                 _ => {
                     self.take(char.len_utf8());
                     if char != '*' {
@@ -388,6 +391,17 @@ impl<'a> Scanner<'a> {
                 }
             }
         }
+    }
+
+    /// Length of `<2->` in slides, which goes with the arguments of a command.
+    fn overlay_len(&self) -> Option<usize> {
+        self.command?;
+        let (steps, _) = self.rest().strip_prefix('<')?.split_once('>')?;
+        let is_steps = !steps.is_empty()
+            && steps
+                .chars()
+                .all(|char| char.is_ascii_alphanumeric() || "+-|:.,@()".contains(char));
+        is_steps.then_some(steps.len() + 2)
     }
 
     /// Length of `|text|` outside formulas, which may be verbatim: papers
@@ -600,20 +614,14 @@ impl<'a> Scanner<'a> {
     fn read_begin(&mut self) {
         let name = self.read_name();
         self.is_closing = false;
-        let is_fragile = name == "frame"
-            && self
-                .rest()
-                .strip_prefix('[')
-                .and_then(|rest| rest.split_once(']'))
-                .is_some_and(|(options, _)| options.contains("fragile"));
+        let is_fragile = name == "frame" && !self.is_frame_movable();
         if let Some(n_byte) = self.verbatim_len(name, is_fragile) {
             let copied = self.take(n_byte);
-            if copied
+            let may_be_comment = copied
                 .rsplit('\n')
                 .next()
-                .is_some_and(|end| end.contains('%'))
-            {
-                // This may be a commented end.
+                .is_some_and(|end| end.contains('%'));
+            if is_fragile || may_be_comment {
                 self.take_while(|char| char != '\n');
                 self.after_comment = true;
             }
@@ -635,6 +643,26 @@ impl<'a> Scanner<'a> {
         self.after_item = false;
     }
 
+    /// Whether the text of this frame can change. Fragile ones end at the first
+    /// `\\end{frame}` alone on a line, without blanks before it.
+    fn is_frame_movable(&self) -> bool {
+        let rest = self.rest();
+        let first_line = rest.split('\n').next().unwrap_or_default();
+        if !first_line.contains("fragile") {
+            return true;
+        }
+        const END: &str = "\n\\end{frame}";
+        let is_first_end_alone = rest.find("\\end{frame}").is_some_and(|at| {
+            rest[..at].ends_with('\n')
+                && !rest[..at].contains("\\begin{document}")
+                && rest[at + END.len() - 1..]
+                    .split('\n')
+                    .next()
+                    .is_some_and(|after| after.trim_matches([' ', '\t']).is_empty())
+        });
+        self.n_indented() == 0 && is_first_end_alone
+    }
+
     /// Length of the rest of this environment if its text may be verbatim.
     fn verbatim_len(&self, name: &str, is_fragile: bool) -> Option<usize> {
         let is_known = is_standard(name) || self.theorem_environments.contains(name);
@@ -651,6 +679,9 @@ impl<'a> Scanner<'a> {
         let own_line = format!("\n{end}\n");
         let at = match self.rest().find(&own_line) {
             Some(at) if is_fragile => at + 1,
+            None if is_fragile => {
+                return Some(self.rest().trim_end_matches([' ', '\t', '\n']).len());
+            }
             _ => self.rest().find(&end)?,
         };
         Some(at + end.len())
@@ -658,7 +689,19 @@ impl<'a> Scanner<'a> {
 
     fn read_end(&mut self) {
         let name = self.read_name();
-        self.close_through(Opener::Environment(name));
+        let opener = Opener::Environment(name);
+        if name == "frame" && self.frames.iter().any(|frame| frame.opener == opener) {
+            // The end of a fragile frame must not be indented, so whatever is
+            // still open in it ends here.
+            while self
+                .frames
+                .last()
+                .is_some_and(|frame| frame.opener != opener)
+            {
+                self.pop();
+            }
+        }
+        self.close_through(opener);
         self.command = None;
         self.after_block = true;
         self.after_structure = true;
@@ -672,9 +715,10 @@ impl<'a> Scanner<'a> {
     fn read_inline_verbatim(&mut self, name: &str) {
         let is_url = matches!(name, "url" | "path" | "nolinkurl" | "href");
         self.take_while(|char| char == '*');
-        if !is_url && self.rest().starts_with([' ', '\t']) {
-            // TeX skips blanks after a command name.
-            self.take_while(|char| matches!(char, ' ' | '\t'));
+        // TeX skips blanks after a command name.
+        let blanks = self.rest().len() - self.rest().trim_start_matches([' ', '\t']).len();
+        if !is_url || self.rest()[blanks..].starts_with('{') {
+            self.take(blanks);
         }
         for (open, close) in [('[', ']'), ('{', '}')] {
             // `[options]`, and the language of `\mintinline`.
@@ -694,9 +738,22 @@ impl<'a> Scanner<'a> {
         match self.rest().chars().next() {
             Some('\n') => self.after_comment = true,
             Some('{') => {
-                let line = self.rest().split('\n').next().unwrap_or_default();
-                self.after_comment |= balanced_len(line).is_none();
-                self.take(balanced_len(line).unwrap_or(line.len()));
+                let rest = self.rest();
+                let line = rest.split('\n').next().unwrap_or_default();
+                let paragraph = rest.split("\n\n").next().unwrap_or_default();
+                match (balanced_len(line), balanced_len(paragraph)) {
+                    (Some(n_byte), _) => {
+                        self.take(n_byte);
+                    }
+                    // Bibliographies wrap links, where TeX may read the blanks.
+                    (None, Some(n_byte)) if is_url && !paragraph[..n_byte].contains('%') => {
+                        self.take(n_byte);
+                    }
+                    _ => {
+                        self.take(line.len());
+                        self.after_comment = true;
+                    }
+                }
             }
             Some(end)
                 if (!is_url || end == '|')

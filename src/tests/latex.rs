@@ -1,6 +1,6 @@
 //! LaTeX: what stays, what moves, and seeded random texts.
 
-use crate::latex::{format_latex, Unformattable};
+use crate::latex::{format_latex, format_latex_bytes, Unformattable};
 
 /// Format `text`, and check that formatting again changes nothing.
 fn stable(text: &str, line_width: usize) -> String {
@@ -50,7 +50,6 @@ fn verbatim_text_stays() {
     assert_stays("\\begin{verbatim}\n  a   b\n\n\n % c\n\\end{verbatim}\n");
     assert_stays("\\verb|a   %  b| or \\lstinline{x   y}.\n");
     assert_stays("\\lstnewenvironment{ml}{}{}\n\\begin{ml}\nlet  x\n  = 1\n\\end{ml}\n");
-    assert_stays("\\begin{frame}[fragile]\n  a   b\n   c\n\\end{frame}\n");
     assert_stays("% fmtt: off\na\n  b\n% fmtt: on\n");
     assert_stays("% tex-fmt: off\na\n  b\n% tex-fmt: on\n");
 }
@@ -96,6 +95,24 @@ fn lines_up_columns_only_where_there_are_blanks() {
 #[test]
 fn an_interval_does_not_indent_the_next_paragraph() {
     assert_formats("In \\R[0,1) for\n\na\nb\n", "In \\R[0,1) for\n\na b\n");
+}
+
+#[test]
+fn keeps_old_encodings() {
+    let latin1 = b"caf\xe9\nna\xefve \xa0 % \x85 \xa0\n";
+    let expected = b"caf\xe9 na\xefve \xa0 % \x85 \xa0\n";
+    assert_eq!(format_latex_bytes(latin1, 80).unwrap(), expected);
+    // It may be GBK or Shift JIS.
+    let unknown = b"\x95\x5c\x8e\xa6\x82\xb7\x82\xe9\na\n";
+    assert_eq!(
+        format_latex_bytes(unknown, 80),
+        Err(Unformattable::UnknownEncoding)
+    );
+}
+
+#[test]
+fn wrapped_links_stay() {
+    assert_stays("See \\href {\\base\n  10.1/x} {text}.\n");
 }
 
 #[test]
@@ -163,6 +180,15 @@ fn unknown_environments_and_bars_stay() {
 }
 
 #[test]
+fn formats_slides() {
+    assert_formats(
+        "\\begin{frame}<1>[fragile]\n\\begin{itemize}\n\\item<2-> a\nb\n\\end{itemize}\n\\begin{verbatim}\na  b\n\\end{verbatim}\n\\end{frame}\n",
+        "\\begin{frame}<1>[fragile]\n    \\begin{itemize}\n        \\item<2-> a b\n    \\end{itemize}\n    \\begin{verbatim}\na  b\n\\end{verbatim}\n\\end{frame}\n",
+    );
+    assert_stays("\\begin{block}<2>{Name}\n    Text\n\\end{block}\n");
+}
+
+#[test]
 fn a_fragile_frame_ends_on_a_line_of_its_own() {
     assert_stays("\\begin{frame}[fragile]\nx \\end{frame} y\n  z\n\\end{frame}\n");
 }
@@ -175,6 +201,9 @@ fn leaves_texts_that_change_what_blanks_mean() {
     );
     assert!(format_latex("\\begin{obeylines}\na\nb\n\\end{obeylines}\n", 80).is_err());
     assert!(format_latex("a\rb\n", 80).is_err());
+    let bibliography =
+        "\\providecommand \\@sanitize@url [0]{\\catcode `\\\\12\\catcode\n  `\\%12\\relax}%\n";
+    assert!(format_latex(bibliography, 80).is_ok());
     assert!(format_latex("% \\obeylines\na\nb\n", 80).is_ok());
 }
 
@@ -252,6 +281,11 @@ fn random_texts_are_stable_and_read_the_same() {
         "\\begin{align}",
         "|",
         "|a  b|",
+        "\\begin{frame}[fragile]",
+        "\\end{frame}",
+        "\\item<2->",
+        "\\href {a\n b}",
+        "\\url {",
         "|a $b%",
         "\n\n",
         "\\co|a b%|",

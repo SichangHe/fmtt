@@ -110,7 +110,7 @@ fn write_piece(out: &mut String, chunks: &[Chunk], n_blank: &HashMap<usize, usiz
             _ => {}
         }
         match chunk.text.starts_with('%') {
-            true => out.push_str(chunk.text.trim_end()),
+            true => out.push_str(chunk.text.trim_end_matches([' ', '\t'])),
             false => out.push_str(chunk.text),
         }
     }

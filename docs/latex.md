@@ -49,7 +49,7 @@
     - Own reader instead of an existing formatter
         - latexindent and tex-fmt do not refill at punctuation
         - badness refills, but changes PDFs by design
-        - Cost: about 2,000 lines, and packages with odd reading rules need
+        - Cost: about 1,700 lines, and packages with odd reading rules need
             to be known here, such as `linguex`
     - An author's own environments for running text stay as they are. Better
         than a changed PDF

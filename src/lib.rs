@@ -10,7 +10,11 @@ pub mod paragraphs;
 pub mod split_points;
 pub mod words;
 
-pub use crate::{latex::format_latex, paragraph_start::ParagraphStarts, paragraphs::Hanging};
+pub use crate::{
+    latex::{format_latex, format_latex_bytes},
+    paragraph_start::ParagraphStarts,
+    paragraphs::Hanging,
+};
 use {paragraphs::*, split_points::*, words::*};
 
 /// Wrap the paragraphs of `text`. The words and paragraphs stay the same, and

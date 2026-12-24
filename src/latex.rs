@@ -17,6 +17,8 @@ mod table;
 pub enum Unformattable {
     /// This command may change which blanks TeX reads.
     ChangesBlanks(String),
+    /// Neither UTF-8 nor known to have one byte per character.
+    UnknownEncoding,
     /// A mistake in this formatter: TeX would read the result differently.
     ReadsDifferently,
 }
@@ -27,6 +29,7 @@ impl std::fmt::Display for Unformattable {
             Self::ChangesBlanks(command) => {
                 write!(f, "`{command}` may change how TeX reads blanks")
             }
+            Self::UnknownEncoding => write!(f, "unknown text encoding"),
             Self::ReadsDifferently => write!(f, "TeX would read the result differently"),
         }
     }
@@ -55,6 +58,52 @@ pub fn format_latex(text: &str, line_width: usize) -> Result<String, Unformattab
     })
 }
 
+/// Like `format_latex`, also for old encodings with one byte per character.
+pub fn format_latex_bytes(text: &[u8], line_width: usize) -> Result<Vec<u8>, Unformattable> {
+    if let Ok(text) = std::str::from_utf8(text) {
+        return format_latex(text, line_width).map(String::into_bytes);
+    }
+    let text = decode_single_bytes(text).ok_or(Unformattable::UnknownEncoding)?;
+    let formatted = format_latex(&text, line_width)?;
+    Ok(formatted.chars().map(encode_single_byte).collect())
+}
+
+/// Characters for private use stand for the bytes that are not ASCII, so that
+/// none of them is mistaken for a blank.
+const FIRST_NON_ASCII: u32 = 0xf780;
+
+fn decode_single_bytes(text: &[u8]) -> Option<String> {
+    // Chinese and Japanese encodings use `\\` and `{` as halves of characters.
+    // Only they and other alphabets have many such bytes in a row.
+    let has_long_run = text
+        .split(u8::is_ascii)
+        .any(|not_ascii| not_ascii.len() > 3);
+    let is_known = !has_long_run || SINGLE_BYTE_ENCODING.is_match(text);
+    (is_known && !text.contains(&0)).then(|| {
+        text.iter()
+            .map(|&byte| match byte.is_ascii() {
+                true => char::from(byte),
+                false => char::from_u32(FIRST_NON_ASCII - 0x80 + u32::from(byte))
+                    .expect("For private use."),
+            })
+            .collect()
+    })
+}
+
+fn encode_single_byte(char: char) -> u8 {
+    match char.is_ascii() {
+        true => char as u8,
+        false => (u32::from(char) - FIRST_NON_ASCII + 0x80) as u8,
+    }
+}
+
+static SINGLE_BYTE_ENCODING: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
+    regex::bytes::Regex::new(
+        r"\\(?:usepackage|RequirePackage)\s*\[[^\]]*\b(?:latin\d+|ansinew|applemac|cp12\d\d|cp4\d\d|cp8\d\d|koi8-.|iso88595|maccyr|decmulti|next)\b[^\]]*\]\s*\{inputenc\}",
+    )
+    .expect("Valid regex.")
+});
+
 static CHANGES_BLANKS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"\\(?:obeylines|obeyspaces|obeycr|endlinechar|inputlineno)\b|\\begin\s*\{obey|\\@vobey|\\catcode\s*`\s*\\?(?:[ \t%]|\^\^[MI])|\\catcode\s*(?:9|13|32|37)\b",
@@ -62,7 +111,13 @@ static CHANGES_BLANKS: LazyLock<Regex> = LazyLock::new(|| {
     .expect("Valid regex.")
 });
 
+/// Bibliographies of REVTeX define this for links, which are kept anyway.
+static SANITIZE_URL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\\providecommand\s*\\@sanitize@url\s*\[0\]\s*\{[^{}]*\}").expect("Valid regex.")
+});
+
 fn changes_blanks(text: &str) -> Option<String> {
+    let text = SANITIZE_URL.replace(text, "");
     text.lines().find_map(|line| {
         let found = CHANGES_BLANKS.find(line)?;
         // Not in a comment.
