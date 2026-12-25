@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [**breaking**] `-l` formats LaTeX with its own reader, `format_latex`:
     it indents, keeps comments, and does not change the PDF.
     `ParagraphStarts::preset` lost its LaTeX option.
+- [**breaking**] keep the words, paragraphs and meaning of text on odd input,
+    and give the same result when run twice
+- `-c` replaces the file atomically
+- Python: accept plain `hanging_config` names; pyo3 for Python 3.14
+
+### Other
+- releases are started by hand only
 
 ## [0.8.0](https://github.com/SichangHe/fmtt/compare/v0.7.0...v0.8.0) - 2024-09-03
 
