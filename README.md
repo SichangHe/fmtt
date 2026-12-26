@@ -219,7 +219,9 @@ wrap = false
 ```
 
 `latexindent` ignores its file unless called with `-l`, as in
-`latexindent -l example.tex`:
+`latexindent -l example.tex`.
+These settings also stop it from lining up table columns, since it does so
+differently from `fmtt`:
 
 ```yaml
 # latexindent.yaml
@@ -229,6 +231,42 @@ indentAfterItems:
     enumerate: 0
     description: 0
     list: 0
+noAdditionalIndentGlobal:
+    namedGroupingBracesBrackets: 1
+    ifElseFi: 1
+verbatimEnvironments:
+    comment: 1
+lookForAlignDelims:
+    tabular: 0
+    tabularx: 0
+    longtable: 0
+    tabu: 0
+    array: 0
+    matrix: 0
+    bmatrix: 0
+    Bmatrix: 0
+    pmatrix: 0
+    vmatrix: 0
+    Vmatrix: 0
+    listabla: 0
+    tblr: 0
+    longtblr: 0
+    talltblr: 0
+    align: 0
+    align*: 0
+    alignat: 0
+    alignat*: 0
+    aligned: 0
+    alignedat: 0
+    flalign: 0
+    flalign*: 0
+    split: 0
+    cases: 0
+    cases*: 0
+    dcases: 0
+    dcases*: 0
+    rcases: 0
+    rcases*: 0
 ```
 
 See [the design of LaTeX mode](docs/latex.md) for why.
