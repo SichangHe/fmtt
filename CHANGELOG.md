@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `-l`: a `[` that does not close, as in `\in[0,1)`,
     no longer indents the lines after it
 - `-l`: format `deluxetable`, `ruledtabular`, and `references`
+- `-l`: leave more files alone that change the meaning of tabs or line ends
 
 ## [0.9.0](https://github.com/SichangHe/fmtt/compare/v0.8.0...v0.9.0) - 2026-12-26
 

@@ -354,6 +354,25 @@ fn leaves_texts_that_change_what_blanks_mean() {
 }
 
 #[test]
+fn recognizes_tab_and_hexadecimal_blank_codes() {
+    for command in [
+        r"\@makeother\^^I",
+        "\\@makeother\\\t",
+        r"\catcode`\^^09",
+        r"\catcode`\^^0d",
+        r"\catcode`\^^20",
+    ] {
+        assert_eq!(
+            format_latex(&format!("{command}=12\na\tb\n"), 80),
+            Err(Unformattable::ChangesBlanks(command.into()))
+        );
+    }
+    for command in [r"\catcode`\^^i", r"\@makeother\_", r"\@makeother\#"] {
+        assert!(format_latex(command, 80).is_ok(), "{command}");
+    }
+}
+
+#[test]
 fn keeps_windows_line_ends() {
     assert_formats("a\r\nb\r\n\r\n\r\nc\r\n", "a b\r\n\r\nc\r\n");
 }

@@ -116,7 +116,7 @@ static SINGLE_BYTE_ENCODING: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
 
 static CHANGES_BLANKS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"\\(?:obeylines|obeyspaces|obeycr|endlinechar|inputlineno)\b|\\begin\s*\{obey|\\@vobey|\\catcode\s*`\s*\\?(?:[ \t%]|\^\^[MI])|\\catcode\s*(?:9|13|32|37)\b",
+        r"\\(?:obeylines|obeyspaces|obeycr|endlinechar|inputlineno)\b|\\begin\s*\{obey|\\@vobey|\\@makeother\s*\\(?:\^\^I|\t)|\\catcode\s*`\s*\\?(?:[ \t%]|\^\^(?:[MI]|09|0d|20))|\\catcode\s*(?:9|13|32|37)\b",
     )
     .expect("Valid regex.")
 });
