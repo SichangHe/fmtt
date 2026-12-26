@@ -98,6 +98,46 @@ fn an_interval_does_not_indent_the_next_paragraph() {
 }
 
 #[test]
+fn literal_brackets_do_not_indent_following_lines() {
+    for formula in [
+        "x \\in[0,1)",
+        "x \\in\\R[0,1)",
+        "x \\in ]0,\\infty[",
+        "x = \\left[0,1\\right)",
+    ] {
+        assert_formats(
+            &format!("$$\n{formula}\n$$\ntext after\n"),
+            &format!("$$\n    {formula}\n$$\ntext after\n"),
+        );
+    }
+    assert_formats(
+        "\\begin{align}\nx &\\in[0,1) \\\\\ny &= 1\n\\end{align}\n",
+        "\\begin{align}\n    x &\\in[0,1) \\\\\n    y &= 1\n\\end{align}\n",
+    );
+    assert_formats(
+        "We use \\foo[0,1) here.\nText after.\n",
+        "We use \\foo[0,1) here. Text after.\n",
+    );
+}
+
+#[test]
+fn closed_options_keep_their_indentation() {
+    assert_stays("$$\n    \\sqrt[3]{x} \\\\[2pt]\n$$\n");
+    assert_stays("$$\n    x \\\\*[2pt]\n$$\n");
+    assert_stays("\\begin{itemize}\n    \\item[x] Text.\n\\end{itemize}\n");
+    assert_stays("\\cmd[opt]{..}\n\\cmd[a={]}]{b}\n");
+    assert_stays("\\cmd[\n    a={]}, % ]\n    b=\\],\n    c=[x]\n]{b}\n");
+}
+
+#[test]
+fn line_break_option_ignores_verbatim_brackets() {
+    assert_formats(
+        "]0,\\infty[ \\\\[\n\\lstinline[a=b]{a  %}\n\\b.  ",
+        "]0,\\infty[ \\\\[ \\lstinline[a=b]{a  %}\n\\b.\n",
+    );
+}
+
+#[test]
 fn keeps_old_encodings() {
     let latin1 = b"caf\xe9\nna\xefve \xa0 % \x85 \xa0\n";
     let expected = b"caf\xe9 na\xefve \xa0 % \x85 \xa0\n";
@@ -185,6 +225,12 @@ fn arguments_that_may_be_data_stay() {
 fn deep_nesting_does_not_blow_up() {
     let text = "{ a\n\n".repeat(20_000);
     assert!(format_latex(&text, 80).unwrap().len() < 5_000_000);
+}
+
+#[test]
+fn many_unclosed_brackets_do_not_indent_the_text() {
+    let text = "\\foo[\n".repeat(20_000);
+    assert_stays(&text);
 }
 
 #[test]
@@ -316,6 +362,13 @@ fn random_texts_are_stable_and_read_the_same() {
         "}",
         "[",
         "]",
+        "\\in[0,1)",
+        "]0,\\infty[",
+        "\\left[",
+        "\\sqrt[3]{x}",
+        "\\cmd[opt]{..}",
+        "\\cmd[a={]}]{b}",
+        "\\cmd[\na,\nb\n]{b}",
         "\\begin{itemize}",
         "\\end{itemize}",
         "\\item",

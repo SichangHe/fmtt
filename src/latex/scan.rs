@@ -86,7 +86,7 @@ pub enum Gap<'a> {
 enum Opener<'a> {
     Environment(&'a str),
     Brace,
-    Bracket,
+    Bracket(usize),
     InlineMath,
     DisplayMath,
 }
@@ -95,7 +95,8 @@ enum Opener<'a> {
 struct Frame<'a> {
     opener: Opener<'a>,
     keeps_lines: bool,
-    is_indented: bool,
+    depth: usize,
+    last_non_bracket: Option<usize>,
     table: Option<usize>,
     outer_command: Option<Command<'a>>,
     outer_after_block: bool,
@@ -118,7 +119,7 @@ enum Head {
     Block,
 }
 
-struct Scanner<'a> {
+struct Scanner<'a, 'brackets> {
     text: &'a str,
     at: usize,
     frames: Vec<Frame<'a>>,
@@ -142,16 +143,25 @@ struct Scanner<'a> {
     defined_commands: HashSet<&'a str>,
     /// Commands with arguments that occur within a sentence in this text.
     inline_commands: HashSet<&'a str>,
+    /// The first scan records which brackets close in their own group.
+    known_brackets: Option<&'brackets HashSet<usize>>,
+    closed_brackets: HashSet<usize>,
 }
 
 /// The chunks of `text`, and whether an empty line follows them.
 pub fn scan(text: &str) -> (Vec<Chunk<'_>>, bool) {
-    let (chunks, _) = Scanner::new(text, HashSet::new()).chunks();
-    Scanner::new(text, commands_in_sentences(&chunks)).chunks()
+    let (chunks, _, closed_brackets) = Scanner::new(text, HashSet::new(), None).chunks();
+    let (chunks, ends_with_empty_line, _) =
+        Scanner::new(text, commands_in_sentences(&chunks), Some(&closed_brackets)).chunks();
+    (chunks, ends_with_empty_line)
 }
 
-impl<'a> Scanner<'a> {
-    fn new(text: &'a str, inline_commands: HashSet<&'a str>) -> Self {
+impl<'a, 'brackets> Scanner<'a, 'brackets> {
+    fn new(
+        text: &'a str,
+        inline_commands: HashSet<&'a str>,
+        known_brackets: Option<&'brackets HashSet<usize>>,
+    ) -> Self {
         Self {
             text,
             at: 0,
@@ -195,10 +205,12 @@ impl<'a> Scanner<'a> {
                 .map(|name| name.as_str())
                 .collect(),
             inline_commands,
+            known_brackets,
+            closed_brackets: HashSet::new(),
         }
     }
 
-    fn chunks(mut self) -> (Vec<Chunk<'a>>, bool) {
+    fn chunks(mut self) -> (Vec<Chunk<'a>>, bool, HashSet<usize>) {
         let mut chunks: Vec<Chunk> = Vec::with_capacity(self.text.len() / 6);
         loop {
             let blanks = self.take_while(|char| matches!(char, ' ' | '\t' | '\n'));
@@ -209,7 +221,7 @@ impl<'a> Scanner<'a> {
                     true => !blanks.is_empty(),
                     false => n_line_end > 1,
                 };
-                return (chunks, ends_with_empty_line);
+                return (chunks, ends_with_empty_line, self.closed_brackets);
             }
             let last = chunks.last().map(|chunk| chunk.text);
             let gap = self.gap(last, blanks);
@@ -262,13 +274,13 @@ impl<'a> Scanner<'a> {
     }
 
     fn n_indented(&self) -> usize {
-        self.frames.iter().filter(|frame| frame.is_indented).count()
+        self.frames.last().map_or(0, |frame| frame.depth)
     }
 
     /// End what does not go on after an empty line, such as a formula, or the
     /// `[` of an interval that looks like an argument.
     fn end_paragraph(&mut self) {
-        while matches!(self.frames.last(), Some(frame) if matches!(frame.opener, Opener::InlineMath | Opener::Bracket))
+        while matches!(self.frames.last(), Some(frame) if matches!(frame.opener, Opener::InlineMath | Opener::Bracket(_)))
         {
             self.pop();
         }
@@ -389,12 +401,9 @@ impl<'a> Scanner<'a> {
                     }
                 }
                 '[' => {
-                    self.take(1);
-                    // `[` elsewhere is text, as in `[0, 1)`.
-                    match self.command {
-                        Some(_) => self.open(Opener::Bracket),
-                        None => self.end_block(),
-                    }
+                    let can_open = self.command.is_some()
+                        || matches!(self.frames.last(), Some(frame) if matches!(frame.opener, Opener::Bracket(_)));
+                    self.read_bracket(can_open);
                 }
                 '}' | ']' => {
                     self.take(1);
@@ -431,6 +440,20 @@ impl<'a> Scanner<'a> {
                     }
                 }
             }
+        }
+    }
+
+    fn read_bracket(&mut self, can_open: bool) {
+        let at = self.at;
+        self.take(1);
+        if can_open
+            && self
+                .known_brackets
+                .is_none_or(|closed| closed.contains(&at))
+        {
+            self.open(Opener::Bracket(at));
+        } else {
+            self.end_block();
         }
     }
 
@@ -658,14 +681,9 @@ impl<'a> Scanner<'a> {
         if symbol == '\\' {
             // Its arguments are `*` and `[length]`.
             self.after_block = true;
-            if let Some(end) = self
-                .rest()
-                .strip_prefix('[')
-                .and_then(|rest| rest.find(']'))
-            {
-                if !self.rest()[..end].contains(['\n', '%']) {
-                    self.take(end + 2);
-                }
+            self.take_while(|char| char == '*');
+            if self.rest().starts_with('[') {
+                self.read_bracket(true);
             }
         }
     }
@@ -676,10 +694,14 @@ impl<'a> Scanner<'a> {
             true => Opener::DisplayMath,
             false => Opener::InlineMath,
         };
-        let is_open = matches!(self.frames.last(), Some(frame) if frame.opener == opener);
+        let inner = self
+            .frames
+            .last()
+            .and_then(|frame| frame.last_non_bracket)
+            .map(|at| self.frames[at].opener);
+        let is_open = inner == Some(opener);
         // `$$` in a formula in a line is its end and the start of the next.
-        let is_in_line =
-            matches!(self.frames.last(), Some(frame) if frame.opener == Opener::InlineMath);
+        let is_in_line = inner == Some(Opener::InlineMath);
         if is_display && !is_in_line {
             self.take(2);
             match is_open {
@@ -892,8 +914,8 @@ impl<'a> Scanner<'a> {
         let kept = self.keeps_lines();
         let (keeps_lines, is_indented) = match opener {
             Opener::Environment(name) => (kept || keeps_lines(name), name != "document"),
-            Opener::Brace | Opener::Bracket => (
-                kept || opener == Opener::Bracket
+            Opener::Brace | Opener::Bracket(_) => (
+                kept || matches!(opener, Opener::Bracket(_))
                     || self.is_plot_table()
                     || self.command.is_some_and(|command| {
                         command.kind == CommandKind::Config || is_heading(command.name)
@@ -903,11 +925,16 @@ impl<'a> Scanner<'a> {
             Opener::InlineMath => (kept, false),
             Opener::DisplayMath => (true, true),
         };
+        let last_non_bracket = match opener {
+            Opener::Bracket(_) => self.frames.last().and_then(|frame| frame.last_non_bracket),
+            _ => Some(self.frames.len()),
+        };
         self.is_closing = false;
         self.frames.push(Frame {
             opener,
             keeps_lines,
-            is_indented,
+            depth: self.n_indented() + usize::from(is_indented),
+            last_non_bracket,
             table: match opener {
                 Opener::Environment(name) if has_columns(name) => Some(self.at),
                 _ => None,
@@ -923,15 +950,16 @@ impl<'a> Scanner<'a> {
     fn close(&mut self, char: char) {
         let opener = match char {
             '}' => Opener::Brace,
-            _ => Opener::Bracket,
+            _ => match self.frames.last().map(|frame| frame.opener) {
+                Some(Opener::Bracket(at)) => {
+                    if self.known_brackets.is_none() {
+                        self.closed_brackets.insert(at);
+                    }
+                    Opener::Bracket(at)
+                }
+                _ => return self.end_block(),
+            },
         };
-        let is_open = match opener {
-            Opener::Brace => self.frames.iter().any(|frame| frame.opener == opener),
-            _ => matches!(self.frames.last(), Some(frame) if frame.opener == opener),
-        };
-        if !is_open {
-            return self.end_block();
-        }
         self.close_through(opener);
     }
 
@@ -939,15 +967,22 @@ impl<'a> Scanner<'a> {
     /// An environment that ends in another group than it started closes nothing
     /// in a definition, as in `\newenvironment`.
     fn close_through(&mut self, opener: Opener<'a>) {
-        let is_reachable = self
-            .frames
+        let search_end = match opener {
+            Opener::Bracket(_) => self.frames.len(),
+            _ => self
+                .frames
+                .last()
+                .and_then(|frame| frame.last_non_bracket)
+                .map_or(0, |at| at + 1),
+        };
+        let is_reachable = self.frames[..search_end]
             .iter()
             .rev()
             .take_while(|frame| {
                 frame.opener == opener
                     || frame.opener != Opener::Brace
                     || match opener {
-                        Opener::Brace | Opener::Bracket => true,
+                        Opener::Brace | Opener::Bracket(_) => true,
                         Opener::Environment(_) => !frame.keeps_lines,
                         Opener::InlineMath | Opener::DisplayMath => false,
                     }
