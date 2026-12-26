@@ -171,6 +171,17 @@ FMTM is used to format this document.
 LaTeX mode:
 
 ```sh
+$ cat example.tex
+\begin{figure}
+\centering
+\includegraphics[width=0.9\linewidth]{figs/fig-name.pdf}
+\caption{Lorem ipsum dolor sit amet, qui minim labore adipisicing minim sint cillum sint consectetur cupidatat. \textbf{Lorem ipsum dolor sit amet.}} % Too long?
+\label{fig:lorem}
+\end{figure}
+\begin{itemize}
+\item Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.
+\end{itemize}
+
 $ fmtt -l -f example.tex
 \begin{figure}
     \centering
@@ -193,13 +204,20 @@ Environments that are neither standard nor from `\newtheorem` stay as they are,
 since they may be verbatim.
 If your own command reads `{text}` verbatim, put `% fmtt: off` and `% fmtt: on`
 around its uses.
-Coauthors who use other formatters get nearly the same result with:
+
+Coauthors who use other formatters change few of these lines if
+they have the settings below in the folder where they run the formatter.
+`tex-fmt` finds its file by itself and
+only indents some continued lines differently:
 
 ```toml
 # tex-fmt.toml
 tabsize = 4
 wrap = false
 ```
+
+`latexindent` ignores its file unless called with `-l`, as in
+`latexindent -l example.tex`:
 
 ```yaml
 # latexindent.yaml
