@@ -17,6 +17,8 @@ the formatting is more consistent, resulting in smaller diffs.
 
 ## Installation
 
+With Rust 1.85 or newer:
+
 ```sh
 cargo install fmtt
 ```
@@ -42,7 +44,7 @@ This help message is formatted using FMTT itself as an example.
 Usage: fmtt [OPTIONS]
 
 Options:
--w, --line-width <LINE_WIDTH>
+  -w, --line-width <LINE_WIDTH>
           Maximum line width limit.
 
           [default: 80]
@@ -59,7 +61,7 @@ Options:
           Possible values:
           - disallow: Disallow hanging. Any indentation change starts a new paragraph
           - flatten:  Ignore indentation changes; remove extra indentation in hanging lines
-          - hang:     Allow the second line to start hanging (having more indentation); keep the hanging lines as is
+          - hang:     Allow the second line to start hanging (having more indentation); keep the hanging lines as is. Never implemented: it has always acted like `Disallow`
 
   -m, --markdown-friendly
           Keep `# `/…/`###### `-started lines and `---`/`===`-only lines unwrapped;

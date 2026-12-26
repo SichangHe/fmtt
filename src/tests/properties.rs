@@ -114,7 +114,7 @@ fn properties_plain_and_markdown() {
         for (markdown, starts) in starts.iter().enumerate() {
             for hanging in [Hanging::Disallow, Hanging::Flatten, Hanging::Hang] {
                 let once = format(&text, width, hanging, starts).concat();
-                let case = format_args!(
+                let case = format!(
                     "seed {seed} width {width} {hanging:?} markdown {markdown}\n{text:?}\n{once:?}"
                 );
                 assert_eq!(words(&text), words(&once), "{case}");
