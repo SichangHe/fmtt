@@ -61,8 +61,15 @@
 - Compatible, defined so that it can be tested
     - 4 spaces per level: Overleaf's editor indents by 4, and the lists,
         figures, and tables it inserts come out unchanged (unit test)
-    - With the settings in the README, tex-fmt changes 8% and latexindent 1.6%
-        of our lines in the median of 40 papers, nearly always the indentation
+    - With the settings in the README, tex-fmt changes 6.2% and
+        latexindent 1.3% of our lines in the median of 40 papers, nearly
+        always the indentation. Slightly optimistic: some fixes came from these
+        papers
+    - Tried and dropped
+        - List text one level below `\item`: tex-fmt 4.5%, but
+            latexindent 2.5% without another setting, and every list changes
+        - Tabs inside lines to 4 spaces: no change in the median, and columns
+            lined up by hand with tabs become ragged
     - Reads the off/on comments of tex-fmt, badness, and Prettier
 - Tradeoffs
     - Own reader instead of an existing formatter
