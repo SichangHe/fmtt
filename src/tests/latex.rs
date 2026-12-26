@@ -93,6 +93,33 @@ fn lines_up_columns_only_where_there_are_blanks() {
 }
 
 #[test]
+fn indents_journal_tables_and_references() {
+    for (gap, indented_gap) in [(" ", " "), ("\n", "\n        ")] {
+        assert_formats(
+            &format!("\\begin{{deluxetable*}}{{rl}}\n\\tablehead{{\\colhead{{A}} &{gap}\\colhead{{B}}}}\n\\startdata\n   1 & a \\\\\n  14 & b \\\\\n35$^e$ & c \\\\\n\\enddata\n\\tablenotetext{{e}}{{One line\nAnother line}}\n\\end{{deluxetable*}}\n"),
+            &format!("\\begin{{deluxetable*}}{{rl}}\n    \\tablehead{{\\colhead{{A}} &{indented_gap}\\colhead{{B}}}}\n    \\startdata\n    1      & a \\\\\n    14     & b \\\\\n    35$^e$ & c \\\\\n    \\enddata\n    \\tablenotetext{{e}}{{One line\n        Another line}}\n\\end{{deluxetable*}}\n"),
+        );
+    }
+    assert_formats(
+        "\\begin{deluxetable}{ll}\na&b\\\\\nlong&b\\\\\n\\end{deluxetable}\n",
+        "\\begin{deluxetable}{ll}\n    a&b\\\\\n    long&b\\\\\n\\end{deluxetable}\n",
+    );
+    let plain = "\\begin{tabular}{cc}\na & b \\\\\nlong & c \\\\\n\\end{tabular}\n";
+    let indented = stable(plain, 40)
+        .lines()
+        .map(|line| format!("    {line}\n"))
+        .collect::<String>();
+    assert_formats(
+        &format!("\\begin{{ruledtabular}}\n{plain}\\end{{ruledtabular}}\n"),
+        &format!("\\begin{{ruledtabular}}\n{indented}\\end{{ruledtabular}}\n"),
+    );
+    assert_formats(
+        "\\begin{references}\n\\bibitem{one} A. Author,\nA book.\n\\end{references}\n",
+        "\\begin{references}\n    \\bibitem{one} A. Author, A book.\n\\end{references}\n",
+    );
+}
+
+#[test]
 fn an_interval_does_not_indent_the_next_paragraph() {
     assert_formats("In \\R[0,1) for\n\na\nb\n", "In \\R[0,1) for\n\na b\n");
 }
@@ -375,6 +402,14 @@ fn random_texts_are_stable_and_read_the_same() {
         "\\item[x]",
         "\\begin{tabular}{ll}",
         "\\end{tabular}",
+        "\\begin{deluxetable*}{ll}",
+        "\\tablehead{\\colhead{A} & \\colhead{B}}",
+        "\\end{deluxetable*}",
+        "\\begin{ruledtabular}",
+        "\\end{ruledtabular}",
+        "\\begin{references}",
+        "\\bibitem{one}",
+        "\\end{references}",
         "&",
         "a&b",
         "\\\\",
