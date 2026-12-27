@@ -115,6 +115,12 @@ Like LaTeX,
 FMTT does not distinguish different whitespaces or their amount except for
 double line breaks; it only preserves leading spaces and tabs.
 
+FMTT takes very little CPU, memory, and disk I/O:
+it is one process with one thread and holds its input in memory.
+Most files take a few milliseconds;
+with `--latex-friendly`, a very large one takes up to 3 s and
+60 MB of memory per MB of text.
+
 This help message is formatted using FMTT itself as an example.
 "#
 )]

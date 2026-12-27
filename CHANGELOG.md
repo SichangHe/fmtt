@@ -8,6 +8,9 @@ this project adheres to
 
 ## [Unreleased]
 
+### Added
+- `--help` says how much CPU, memory, and disk I/O the program takes
+
 ### Fixed
 - `-l`: a `[` that does not close, as in `\in[0,1)`,
     no longer indents the lines after it
