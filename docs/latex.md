@@ -32,6 +32,8 @@
             Its list of commands with a verbatim argument must be kept in
             step by hand
         - Cannot see verbatim text that it does not know, such as `|text|`
+        - Reads a tab as a blank, so it cannot notice damage to
+            data separated by tabs
         - Not the same → return the source and say so
 - When unsure whether TeX reads text verbatim, copy it
     - Only environments with standard names or from `\newtheorem`
@@ -50,6 +52,11 @@
     - Not covered: running text in such an argument that
         must keep its blanks, or a standard name redefined to read verbatim.
         Use `% fmtt: off`
+- Known and accepted: the PDF stays the same, but the source looks odd
+    - Formulas between an author's own shortcuts, such as `\ie` …
+        `\fe`, are refilled like running text
+    - Options over several lines that contain a half-open interval, such as
+        `[0,1)`, are joined into one line
 - Packages that look for lines
     - `covington`: the lines after `\gll` stay
     - `comment`, `endfloat`: environments they look for are copied
@@ -91,3 +98,9 @@
     compiles every paper before and after and compares the PDFs
     - Run it after every change of the reader.
         The unit tests did not see a mistake that changed 10 of 150 PDFs
+- Release: by hand only
+    - Set the version in `Cargo.toml` and the heading in `CHANGELOG.md`
+    - `cargo package`, then install and test from that package
+    - Push, wait for CI, then `gh workflow run release-plz.yml --ref main`.
+        It publishes on crates.io, which cannot be undone
+    - Install from crates.io and compare with the tested package
