@@ -8,6 +8,8 @@ this project adheres to
 
 ## [Unreleased]
 
+## [0.9.1](https://github.com/SichangHe/fmtt/compare/v0.9.0...v0.9.1) - 2026-12-28
+
 ### Added
 - `--help` says how much CPU, memory, and disk I/O the program takes
 
