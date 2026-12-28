@@ -8,6 +8,8 @@ this project adheres to
 
 ## [Unreleased]
 
+## [0.9.2](https://github.com/SichangHe/fmtt/compare/v0.9.1...v0.9.2) - 2026-12-28
+
 ### Other
 - the license is UPL 1.0 instead of MIT
 - shorter README; details are in `docs/`
