@@ -375,6 +375,13 @@ fn recognizes_tab_and_hexadecimal_blank_codes() {
     }
 }
 
+/// Found by random texts in CI.
+#[test]
+fn a_link_around_the_end_of_an_unknown_environment_stays() {
+    let text = "\\begin{prompt}\\url{\\end{prompt} .}\n";
+    assert_eq!(stable(text, 1), text);
+}
+
 /// Every character code, in every way to write one.
 #[test]
 fn recognizes_all_codes_of_blanks_and_nothing_else() {

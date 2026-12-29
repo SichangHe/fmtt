@@ -741,11 +741,14 @@ impl<'a, 'brackets> Scanner<'a, 'brackets> {
         let is_fragile = name == "frame" && !self.is_frame_movable();
         if let Some(n_byte) = self.verbatim_len(name, is_fragile) {
             let copied = self.take(n_byte);
-            let may_be_comment = copied
-                .rsplit('\n')
-                .next()
-                .is_some_and(|end| end.contains('%') || end.contains("\\endinput"));
-            if is_fragile || may_be_comment {
+            let last_line = copied.rsplit('\n').next().unwrap_or_default();
+            // A comment, or an argument such as `\url{\end{prompt} a}`.
+            let may_go_on = last_line.contains('%')
+                || last_line.split('\\').skip(1).any(|command| {
+                    let name = letters(command);
+                    name == "endinput" || is_inline_verbatim(name)
+                });
+            if is_fragile || may_go_on {
                 self.take_while(|char| char != '\n');
                 self.after_comment = true;
             }
