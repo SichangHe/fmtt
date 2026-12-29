@@ -61,6 +61,10 @@ building and releasing, steps: "Release" in [the design](latex-design.md)
 - CI fails in all jobs before anything compiles
     - the pinned `sccache-action` was too old for GitHub's cache, twice
     - raise its version in `.github/workflows/rust.yml`
+- names and sentences from private papers or notes were in public tests
+    - faults were found in real documents and copied into tests as they were
+    - rewrite each example with invented names and text before you commit;
+        old commits and published versions keep them
 - CI never starts for a commit: it runs only if `.rs` files, `Cargo.toml` or
     its workflow changed; do not wait for it
 - a push published a version or opened a release branch
