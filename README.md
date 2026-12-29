@@ -17,7 +17,7 @@ This input is one long line:
 The server keeps each upload until the client confirms it, so a lost connection no longer loses data. Old clients work as before, but they cannot resume an upload.
 ```
 
-`fmtt -f notes.txt` prints:
+`fmtt notes.txt` prints:
 
 ```text
 The server keeps each upload until the client confirms it, so
@@ -33,7 +33,7 @@ LaTeX is also indented. This
 \end{itemize}
 ```
 
-becomes, with `fmtt -l -f paper.tex`,
+becomes, with `fmtt -l paper.tex`,
 
 ```latex
 \begin{itemize}
@@ -50,15 +50,28 @@ With Rust 1.85 or newer:
 cargo install fmtt
 ```
 
+Without Rust, download a program for Linux, macOS or Windows from
+[the latest release](https://github.com/SichangHe/fmtt/releases/latest),
+unpack it, and put `fmtt` in a folder on your `PATH`:
+
+| computer            | file                                    |
+| ------------------- | --------------------------------------- |
+| Linux               | `fmtt-x86_64-unknown-linux-musl.tar.gz` |
+| Mac with Apple chip | `fmtt-aarch64-apple-darwin.tar.gz`      |
+| Mac with Intel chip | `fmtt-x86_64-apple-darwin.tar.gz`       |
+| Windows             | `fmtt-x86_64-pc-windows-msvc.zip`       |
+
+For Linux or Windows on ARM, take `aarch64` instead of `x86_64`.
+
 ## Use
 
 ```sh
-fmtt -f notes.txt        # print the formatted text
-fmtt -c -f notes.txt     # write it to the file
-fmtt < notes.txt         # read from standard input, e.g. in an editor
-fmtt -w 100 -f notes.txt # lines of up to 100 characters instead of 80
-fmtt -l -f paper.tex     # format LaTeX
-fmtt -m -f notes.txt     # plain text with simple lists and headings
+fmtt notes.txt        # print the formatted text
+fmtt -c notes.txt     # write it to the file
+fmtt < notes.txt      # read from standard input, e.g. in an editor
+fmtt -w 100 notes.txt # lines of up to 100 characters instead of 80
+fmtt -l paper.tex     # format LaTeX
+fmtt -m notes.txt     # plain text with simple lists and headings
 ```
 
 `fmtt --help` lists all options.

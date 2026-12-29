@@ -110,4 +110,6 @@ Before you change, test or release it, read [past problems](past-problems.md).
     - `cargo package`, then install and test from that package
     - Push, wait for CI, then `gh workflow run release-plz.yml --ref main`.
         It publishes on crates.io, which cannot be undone
+    - `gh workflow run release-binaries.yml --ref vX.Y.Z` adds the ready-made
+        programs, which the README links to
     - Install from crates.io and compare with the tested package

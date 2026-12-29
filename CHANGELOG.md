@@ -8,8 +8,12 @@ this project adheres to
 
 ## [Unreleased]
 
+## [0.9.3](https://github.com/SichangHe/fmtt/compare/v0.9.2...v0.9.3) - 2026-12-29
+
 ### Added
 - a warning for `.tex` files without `-l`, and for Markdown files
+- `fmtt FILE` works like `fmtt -f FILE`
+- ready-made programs for Linux, macOS, and Windows on the release page
 
 ### Other
 - README and `--help` say what `-l` and `-m` are for

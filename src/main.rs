@@ -15,7 +15,8 @@ fn main() -> Result<()> {
         .with_env_filter(EnvFilter::from_default_env())
         .init();
 
-    let app = App::parse();
+    let mut app = App::parse();
+    app.filename = app.filename.or(app.file.take());
     if let Some(warning) = app.wrong_mode() {
         eprintln!("fmtt: warning: {warning}");
     }
@@ -136,7 +137,10 @@ struct App {
     )]
     line_width: usize,
 
-    #[arg(short, long, help = "Name of input file; if omitted, read from StdIn.")]
+    #[arg(help = "Input file path; if omitted, read from StdIn.")]
+    file: Option<PathBuf>,
+
+    #[arg(short, long, conflicts_with = "file", help = "Same as `[FILE]`.")]
     filename: Option<PathBuf>,
 
     #[arg(
