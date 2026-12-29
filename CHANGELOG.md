@@ -8,6 +8,12 @@ this project adheres to
 
 ## [Unreleased]
 
+### Added
+- a warning for `.tex` files without `-l`, and for Markdown files
+
+### Other
+- README and `--help` say what `-l` and `-m` are for
+
 ## [0.9.2](https://github.com/SichangHe/fmtt/compare/v0.9.1...v0.9.2) - 2026-12-28
 
 ### Other

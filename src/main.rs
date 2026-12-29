@@ -16,6 +16,9 @@ fn main() -> Result<()> {
         .init();
 
     let app = App::parse();
+    if let Some(warning) = app.wrong_mode() {
+        eprintln!("fmtt: warning: {warning}");
+    }
     let input = if let Some(filename) = &app.filename {
         read_all(File::open(filename).with_context(|| format!("Open `{}`.", filename.display()))?)?
     } else {
@@ -159,7 +162,8 @@ struct App {
         help = r#"Keep `# `/…/`###### `-started lines and `---`/`===`-only lines unwrapped;
 treat `- `/`* `/`+ `/`>`/regex`\d+[.)] `-started lines as paragraph starts.
 Never start a wrapped line with any of these.
-Setting this flag also causes `--hanging-config` to default to `hang`."#
+For plain text with simple lists and headings, not for real Markdown:
+lines of code blocks and tables are joined. Use FMTM for that."#
     )]
     markdown_friendly: bool,
 
@@ -176,6 +180,20 @@ Leave lines between `% fmtt: off` and `% fmtt: on` alone."#
 }
 
 impl App {
+    /// Formatting a file in the wrong mode can change what it means.
+    fn wrong_mode(&self) -> Option<&'static str> {
+        let extension = self.filename.as_ref()?.extension()?.to_str()?;
+        match extension.to_ascii_lowercase().as_str() {
+            "tex" if !self.latex_friendly => {
+                Some("without `-l`, text after a LaTeX comment becomes part of it.")
+            }
+            "md" | "markdown" => {
+                Some("code blocks and tables in Markdown get joined; use FMTM instead.")
+            }
+            _ => None,
+        }
+    }
+
     fn paragraph_starts(&self) -> Result<ParagraphStarts> {
         ParagraphStarts::preset(self.markdown_friendly)
             .context("Failed to build special paragraph starts handler.")

@@ -2,7 +2,7 @@
 
 FMTT formats plain text and LaTeX so that small edits give small Git diffs.
 It breaks lines at the ends of sentences, at commas and at words like `and`,
-within a line width.
+within a line width. Short sentences share a line if they fit.
 The Unix command `fmt` fills every line instead, so that
 one new word can move all the lines after it.
 
@@ -58,7 +58,7 @@ fmtt -c -f notes.txt     # write it to the file
 fmtt < notes.txt         # read from standard input, e.g. in an editor
 fmtt -w 100 -f notes.txt # lines of up to 100 characters instead of 80
 fmtt -l -f paper.tex     # format LaTeX
-fmtt -m -f notes.txt     # keep simple lists and headings, as in Markdown
+fmtt -m -f notes.txt     # plain text with simple lists and headings
 ```
 
 `fmtt --help` lists all options.
@@ -68,6 +68,11 @@ fmtt -m -f notes.txt     # keep simple lists and headings, as in Markdown
 - Without `-m` or `-l`, FMTT joins all lines of a paragraph, so
     a list becomes running text.
     An empty line or a change of indentation starts a new paragraph.
+- Always use `-l` for LaTeX.
+    Without it, text after a `% comment` is joined to the comment, and is then
+    missing from the PDF.
+- Do not use FMTT for real Markdown, even with `-m`: it joins the lines of
+    code blocks and tables. Use FMTM.
 - Formatting twice gives the same as formatting once.
 - Abbreviations such as `Mr.` are recognized by simple rules, which
     can be wrong.
