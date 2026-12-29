@@ -8,7 +8,11 @@ It is made to keep the PDF the same: it only changes blanks that
 TeX reads the same, and checks its own result.
 No PDF changed in the last test, on 788 papers, theses and slides that
 it had not been developed with.
-If in doubt, it leaves the file as it is and prints a warning.
+It leaves the file as it is and prints a warning if
+the file may change what blanks mean, or if
+TeX would read the result differently.
+It does not look for mistakes in your LaTeX: with a missing `}` or `\end`,
+the indentation looks odd until you add it and format again.
 
 - Comments, verbatim text, displayed math and table rows keep their lines.
 - Environments that are neither standard nor from `\newtheorem` stay as

@@ -57,6 +57,11 @@
         `\fe`, are refilled like running text
     - Options over several lines that contain a half-open interval, such as
         `[0,1)`, are joined into one line
+- Broken files, such as one with a missing `}` or `\end`, are formatted too,
+    without a warning
+    - They are common while writing, and only blanks change.
+        Repaired and formatted again, two such files came out as if
+        they had never been broken
 - Packages that look for lines
     - `covington`: the lines after `\gll` stay
     - `comment`, `endfloat`: environments they look for are copied
