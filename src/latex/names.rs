@@ -616,21 +616,22 @@ pub fn is_standard(environment: &str) -> bool {
     KEEP_LINES.contains(&name) || PROSE.contains(&name)
 }
 
+/// `check` has a list of its own; a test compares them.
+pub const VERBATIM: &[&str] = &[
+    "verb",
+    "Verb",
+    "tcboxverb",
+    "piton",
+    "mint",
+    "url",
+    "path",
+    "nolinkurl",
+    "href",
+];
+
 /// Commands whose first argument TeX reads verbatim, in braces or
 /// between two equal characters.
 pub fn is_inline_verbatim(command: &str) -> bool {
     // `\newmintinline{r}` defines `\rinline`.
-    command.ends_with("inline") && command != "inline"
-        || matches!(
-            command,
-            "verb"
-                | "Verb"
-                | "tcboxverb"
-                | "piton"
-                | "mint"
-                | "url"
-                | "path"
-                | "nolinkurl"
-                | "href"
-        )
+    command.ends_with("inline") && command != "inline" || VERBATIM.contains(&command)
 }

@@ -375,6 +375,35 @@ fn recognizes_tab_and_hexadecimal_blank_codes() {
     }
 }
 
+/// Every character code, in every way to write one.
+#[test]
+fn recognizes_all_codes_of_blanks_and_nothing_else() {
+    for code in 0..=255_u8 {
+        let mut numbers = vec![
+            format!("`\\^^{code:02x}"),
+            format!("`^^{code:02x}"),
+            format!("{code}"),
+            format!("\"{code:X}"),
+            format!("'{code:o}"),
+        ];
+        let is_line_end = matches!(code, b'\n' | b'\r');
+        if code.is_ascii() && !is_line_end {
+            numbers.push(format!("`\\{}", char::from(code)));
+        }
+        let shifted = code ^ 64;
+        if code.is_ascii() && (shifted.is_ascii_graphic() || shifted == b' ') {
+            numbers.push(format!("`\\^^{}", char::from(shifted)));
+        }
+        for number in numbers {
+            assert_eq!(
+                format_latex(&format!("\\catcode{number}=12\n"), 80).is_err(),
+                matches!(code, b'\t' | b'\r' | b' ' | b'%'),
+                "{number:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn keeps_windows_line_ends() {
     assert_formats("a\r\nb\r\n\r\n\r\nc\r\n", "a b\r\n\r\nc\r\n");
@@ -382,6 +411,7 @@ fn keeps_windows_line_ends() {
 
 /// `format_latex` refuses a result that TeX would read differently, so this
 /// also checks that no combination of these leads to one.
+/// CI tries more, with a new `FMTT_RANDOM_SEED` each time.
 #[test]
 fn random_texts_are_stable_and_read_the_same() {
     const PARTS: &[&str] = &[
@@ -493,14 +523,18 @@ fn random_texts_are_stable_and_read_the_same() {
     const BLANKS: &[&str] = &[
         " ", " ", " ", "", "  ", "\t", "\n", "\n", " \n  ", "\n\n", "\n \n\n",
     ];
-    let mut state = 0x1e37_79b9_7f4a_7c17_u64;
+    let from_env = |name| std::env::var(name).map(|n| n.parse::<u64>().expect("A number."));
+    let seed = from_env("FMTT_RANDOM_SEED").unwrap_or(1);
+    let n_text = from_env("FMTT_N_RANDOM_TEXT").unwrap_or(20_000);
+    // Odd, so never 0, where the generator would stay.
+    let mut state = 0x1e37_79b9_7f4a_7c17_u64.wrapping_mul(2 * seed - 1);
     let mut below = |n: usize| {
         state ^= state << 13;
         state ^= state >> 7;
         state ^= state << 17;
         (state % n as u64) as usize
     };
-    for _ in 0..20_000 {
+    for _ in 0..n_text {
         let text: String = (0..below(24))
             .flat_map(|_| [PARTS[below(PARTS.len())], BLANKS[below(BLANKS.len())]])
             .collect();

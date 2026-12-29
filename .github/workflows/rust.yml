@@ -1,41 +1,32 @@
-on:
-  push:
-    paths:
-      - ".github/workflows/rust.yml"
-      - "**.rs"
-      - "**Cargo.toml"
+on: push
 env:
   RUSTFLAGS: -Dwarnings
-  RUSTC_WRAPPER: sccache
-  SCCACHE_GHA_ENABLED: true
 jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Cache Rust registry based on toml file
-        uses: actions/cache@v4
-        with:
-          path: ~/.cargo/registry/cache/
-          key: rust-${{ hashFiles('Cargo.toml') }}
-      - uses: mozilla-actions/sccache-action@v0.0.9
-      - run: cargo test --workspace
-      - run: cargo test --workspace -F=py
+      - run: cargo test --locked --workspace
+      - run: cargo test --locked --workspace -F=py
+
+  random_texts:
+    runs-on: ubuntu-latest
+    env:
+      FMTT_N_RANDOM_TEXT: 600000
+      FMTT_RANDOM_SEED: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --release --lib random_texts
 
   clippy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Cache Rust registry based on toml file
-        uses: actions/cache@v4
-        with:
-          path: ~/.cargo/registry/cache/
-          key: rust-${{ hashFiles('Cargo.toml') }}
-      - uses: mozilla-actions/sccache-action@v0.0.9
-      - run: cargo clippy --workspace
-      - run: cargo clippy --workspace -F=py
+      - run: cargo clippy --locked --workspace
+      - run: cargo clippy --locked --workspace -F=py
 
   rustfmt:
     runs-on: ubuntu-latest

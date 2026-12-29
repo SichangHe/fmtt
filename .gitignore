@@ -144,5 +144,15 @@
 **.mov
 **.mp4
 
-# Test files, whatever their ending
-!/src/tests/**
+# Our own files, whatever their ending
+!/.github/**
+!/docs/**
+!/python/**
+!/scripts/**
+!/src/**
+!/Cargo.lock
+**/__pycache__/
+**.pyc
+**.so
+**.DS_Store
+**.swp

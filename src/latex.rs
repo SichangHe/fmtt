@@ -114,9 +114,10 @@ static SINGLE_BYTE_ENCODING: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
     .expect("Valid regex.")
 });
 
+/// Tab, line end, blank and `%`, in each way to write a character code.
 static CHANGES_BLANKS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"\\(?:obeylines|obeyspaces|obeycr|endlinechar|inputlineno)\b|\\begin\s*\{obey|\\@vobey|\\@makeother\s*\\(?:\^\^I|\t)|\\catcode\s*`\s*\\?(?:[ \t%]|\^\^(?:[MI]|09|0d|20))|\\catcode\s*(?:9|13|32|37)\b",
+        r"\\(?:obeylines|obeyspaces|obeycr|endlinechar|inputlineno)\b|\\begin\s*\{obey|\\@vobey|\\@makeother\s*\\(?:\^\^I|\t)|\\catcode\s*`\s*\\?(?:[ \t%]|\^\^(?:[MI`]|09|0d|20|25|e(?:[^0-9a-f]|$)))|\\catcode\s*(?:0*(?:9|13|32|37)|\x220*(?:9|D|20|25)|'0*(?:11|15|40|45))\b",
     )
     .expect("Valid regex.")
 });

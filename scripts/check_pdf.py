@@ -6,9 +6,12 @@ CORPUS/index.tsv lists `id<TAB>main file<TAB>engine<TAB>...`.
 The compiled originals are kept in WORK/base and reused by later runs.
 Papers are untrusted: shell escape is off, and time and memory are limited.
 Prints only failures and a summary; writes WORK/NAME.tsv.
+Fails if a PDF changed or a text was not stable, or if nothing was compared.
+`timeout` and `no-base-pdf` prove nothing.
 """
 
 import concurrent.futures as cf
+import fcntl
 import hashlib
 import os
 import re
@@ -38,22 +41,21 @@ def limit():
 
 
 def compile_pdf(folder: Path, main: str, engine: str) -> Path | None:
-    """Run the engine twice, so references settle. Errors in the paper are allowed."""
+    """Run the engine twice, so references settle. Errors in the paper are allowed.
+    Raises `subprocess.TimeoutExpired`: a PDF that is there then may be half done.
+    """
     main_path = folder / main
     for _ in range(2):
-        try:
-            subprocess.run(
-                [engine, "-interaction=batchmode", "-no-shell-escape", main_path.name],
-                cwd=main_path.parent,
-                env=TEX_ENV,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=COMPILE_TIMEOUT_S,
-                preexec_fn=limit,
-            )
-        except subprocess.TimeoutExpired:
-            return None
+        subprocess.run(
+            [engine, "-interaction=batchmode", "-no-shell-escape", main_path.name],
+            cwd=main_path.parent,
+            env=TEX_ENV,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=COMPILE_TIMEOUT_S,
+            preexec_fn=limit,
+        )
     if engine == "latex":
         dvi2pdf = ["dvipdfmx", "-q", main_path.with_suffix(".dvi").name]
         subprocess.run(dvi2pdf, cwd=main_path.parent, env=TEX_ENV, timeout=COMPILE_TIMEOUT_S, preexec_fn=limit, stderr=subprocess.DEVNULL)
@@ -96,7 +98,10 @@ def check_paper(corpus: Path, work: Path, name: str, command: list[str], row: li
         shutil.rmtree(base, ignore_errors=True)
         shutil.copytree(corpus / paper, base, ignore_dangling_symlinks=True)
         (base / main).with_suffix(".pdf").unlink(missing_ok=True)
-        compile_pdf(base, main, engine)
+        try:
+            compile_pdf(base, main, engine)
+        except subprocess.TimeoutExpired:
+            return paper, "timeout", "original"
         done_mark.touch()
     base_pdf = (base / main).with_suffix(".pdf")
     if not base_pdf.exists():
@@ -115,7 +120,10 @@ def check_paper(corpus: Path, work: Path, name: str, command: list[str], row: li
             notes.append(f"not idempotent {tex.relative_to(new)}")
         tex.write_bytes(once)
     detail = "; ".join(notes)
-    new_pdf = compile_pdf(new, main, engine)
+    try:
+        new_pdf = compile_pdf(new, main, engine)
+    except subprocess.TimeoutExpired:
+        return paper, "timeout", "; ".join(["formatted", *notes])
     if new_pdf is None:
         return paper, "PDF-LOST", detail
     if pdf_digest(new_pdf) == pdf_digest(base_pdf):
@@ -132,6 +140,11 @@ def main():
     rows = [line.split("\t") for line in (corpus / "index.tsv").read_text().splitlines()]
     rows = [row for row in rows if len(row) >= 3 and (corpus / row[0] / row[1]).is_file()]
     work.mkdir(parents=True, exist_ok=True)
+    lock = (work / "_lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit(f"Another check uses {work}: give each its own.")
     results = []
     with cf.ThreadPoolExecutor(N_WORKER) as pool:
         futures = [pool.submit(check_paper, corpus, work, name, command, row) for row in rows]
@@ -145,6 +158,10 @@ def main():
         if detail or verdict not in {"same-bytes", "same-pixels", "no-base-pdf"}:
             print(paper, verdict, detail[:300])
     print(name, counts)
+    if not counts.keys() & {"same-bytes", "same-pixels", "PDF-CHANGED", "PDF-LOST"}:
+        sys.exit("Nothing was compared.")
+    if counts.keys() & {"PDF-CHANGED", "PDF-LOST"} or any("not idempotent" in r[2] for r in results):
+        sys.exit(1)
 
 
 main()

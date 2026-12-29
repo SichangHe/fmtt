@@ -3,6 +3,7 @@ name: Release-plz
 permissions:
   contents: write
 
+# Never on push: it publishes, which cannot be undone.
 on:
   workflow_dispatch:
 

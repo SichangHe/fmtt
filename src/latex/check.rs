@@ -1,6 +1,9 @@
 //! Check that TeX reads the same before and after formatting.
 //! Shares no code with the formatter, so that a mistake there shows here.
 
+const VERBATIM_URL: &[&str] = &["url", "href", "path", "nolinkurl"];
+const VERBATIM_CODE: &[&str] = &["verb", "Verb", "tcboxverb", "piton", "mint"];
+
 /// What TeX reads, under the usual character categories.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Token<'a> {
@@ -88,11 +91,8 @@ fn read_line<'a>(line: &'a str, tokens: &mut Vec<Token<'a>>) {
 
 /// Length of the argument that `command` reads as it is, where `%` is text.
 fn verbatim_len(command: &str, after: &str) -> usize {
-    let is_url = matches!(command, "url" | "href" | "path" | "nolinkurl");
-    if !is_url
-        && !matches!(command, "verb" | "Verb" | "tcboxverb" | "piton" | "mint")
-        && !command.ends_with("inline")
-    {
+    let is_url = VERBATIM_URL.contains(&command);
+    if !is_url && !VERBATIM_CODE.contains(&command) && !command.ends_with("inline") {
         return 0;
     }
     let mut rest = after;
@@ -147,7 +147,38 @@ fn push_space<'a>(tokens: &mut Vec<Token<'a>>) {
 
 #[cfg(test)]
 mod tests {
-    use super::reads_same;
+    use std::collections::BTreeSet;
+
+    use super::{reads_same, VERBATIM_CODE, VERBATIM_URL};
+    use crate::latex::names;
+
+    #[test]
+    fn knows_the_same_verbatim_commands_as_the_scanner() {
+        let here: BTreeSet<_> = VERBATIM_URL.iter().chain(VERBATIM_CODE).collect();
+        assert_eq!(here, names::VERBATIM.iter().collect());
+    }
+
+    /// Code shared with the scanner would hide its mistakes.
+    #[test]
+    fn shares_no_code_with_the_formatter() {
+        let (code, _) = include_str!("check.rs")
+            .split_once("#[cfg(test)]")
+            .expect("Tests.");
+        for path in ["use ", "super::", "crate::"] {
+            assert!(!code.contains(path), "`{path}` in the check");
+        }
+        for formatter in [
+            include_str!("scan.rs"),
+            include_str!("fill.rs"),
+            include_str!("table.rs"),
+            include_str!("names.rs"),
+        ] {
+            assert!(
+                !formatter.contains("check::"),
+                "The formatter uses the check"
+            );
+        }
+    }
 
     #[test]
     fn sees_what_tex_sees() {
