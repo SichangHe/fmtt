@@ -8,6 +8,12 @@ this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+- LaTeX: `\catcode"20`, `\catcode'40`, `\catcode032` and ``\catcode`\^^e``
+    leave the file alone too: they may change how TeX reads blanks
+- LaTeX: a link around the `\end` of an unknown environment no longer keeps
+    the whole file from being formatted
+
 ## [0.9.4](https://github.com/SichangHe/fmtt/compare/v0.9.3...v0.9.4) - 2026-12-29
 
 ### Other
