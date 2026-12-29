@@ -5,9 +5,8 @@
 Before you change, test or release it, read [past problems](past-problems.md).
 
 - Goal
-    - 🧑 "perhaps also make a formatter for latex and
-        absorb some good latex formatter settings and be compatible with
-        popular ones like ones in overleaf"
+    - Work well together with popular LaTeX formatters, such as Overleaf's,
+        and take over their good settings
     - Never change the PDF
     - Formatting twice changes nothing
     - Lines break as in plain mode: fill, then break at a sentence end, else

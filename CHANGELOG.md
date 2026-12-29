@@ -8,6 +8,11 @@ this project adheres to
 
 ## [Unreleased]
 
+## [0.9.4](https://github.com/SichangHe/fmtt/compare/v0.9.3...v0.9.4) - 2026-12-29
+
+### Other
+- clearer documents; new example sentences in the tests
+
 ## [0.9.3](https://github.com/SichangHe/fmtt/compare/v0.9.2...v0.9.3) - 2026-12-29
 
 ### Added
