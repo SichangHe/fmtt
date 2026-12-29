@@ -555,7 +555,7 @@ pub fn is_known(command: &str) -> bool {
         .iter()
         .any(|names| names.contains(&command))
         || command.to_ascii_lowercase().contains("cite")
-        // Marks of coauthors, such as `\anneadd{text}`.
+        // Editing marks, such as `\reviewadd{text}`.
         || ["add", "del", "edit", "todo", "note"]
             .iter()
             .any(|suffix| command.ends_with(suffix))

@@ -2,5 +2,6 @@
 source: src/tests/format.rs
 expression: "&markdown_formatted"
 ---
-First, I updated the `DATASET_URL` environment variable for the ML container in
-`k8s-tasks.yml` to point to the second dataset rather than the first.
+Then, the example sets the `SAMPLE_COLOR` option for the paint robot in
+`robot-parts.yml` to select the green bucket on the left rather than
+the blue one.

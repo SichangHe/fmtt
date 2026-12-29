@@ -240,7 +240,10 @@ fn arguments_that_may_be_data_stay() {
         "\\foo{x=1; % {\n}\nSome   text\n\n\\textbf{a}}\n",
         "\\foo{x=1; % {\n}\nSome text\n\n\\textbf{a}}\n",
     );
-    assert_formats("In \\anneadd{a\nb} here.\n", "In \\anneadd{a b} here.\n");
+    assert_formats(
+        "In \\reviewadd{a\nb} here.\n",
+        "In \\reviewadd{a b} here.\n",
+    );
     let known = "\\newcommand{\\rows}[1]{#1}\n";
     assert_formats(
         &format!("{known}Text \\rows{{1 2\n3 4}} more.\n"),

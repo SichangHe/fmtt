@@ -32,14 +32,14 @@ But, it chokes at very long splits such as `this_function_does_absolutely_nothin
 t!(
     backtick,
     r#"
-First, I updated the `DATASET_URL` environment variable for the ML container in `k8s-tasks.yml` to point to the second dataset rather than the first.
+Then, the example sets the `SAMPLE_COLOR` option for the paint robot in `robot-parts.yml` to select the green bucket on the left rather than the blue one.
 "#
 );
 
 t!(
     parenthesis,
     r#"
-As a matter of fact (or, rather as factually as I know or to the extent of my knowledge), some people (maybe quite a lot of people, or just a few people, depending on who you ask) really love over-using parentheses (I might be one of those people, oh no what have I done…).
+In this made-up sentence (or, more exactly, in this rather long line of words for a test), some brackets (perhaps quite a lot of them, or just a few of them, depending on how you count) really hold several commas (this one holds a few too, and it ends with an ellipsis…).
 "#
 );
 
@@ -84,7 +84,7 @@ Meanwhile, the Research and Development team is deeply immersed in the execution
 t!(
     abbr,
     r#"
-I asked (emailed Prof. He Who Must Not Be Named and CCed Prof. YouKnowWho). The former has a budget of 7500, and the latter 5000.
+The robot waved (greeted Prof. Example With Many Long Names and thanked Prof. SampleName). The former has a basket of 1234 apples, and the latter 5678.
 "#
 );
 

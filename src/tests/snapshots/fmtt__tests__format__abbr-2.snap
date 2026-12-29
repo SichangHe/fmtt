@@ -2,5 +2,6 @@
 source: src/tests/format.rs
 expression: "&markdown_formatted"
 ---
-I asked (emailed Prof. He Who Must Not Be Named and CCed Prof. YouKnowWho).
-The former has a budget of 7500, and the latter 5000.
+The robot waved (greeted Prof. Example With Many Long Names and
+thanked Prof. SampleName).
+The former has a basket of 1234 apples, and the latter 5678.

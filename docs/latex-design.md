@@ -49,7 +49,7 @@ Before you change, test or release it, read [past problems](past-problems.md).
     - Same for the argument of a command that is neither well known nor
         defined in the same file, unless it is running text: 8 words or more,
         most with only letters. Commands and formulas do not count
-        - Marks of coauthors, such as `\anneadd{text}`, count as well known
+        - Editing marks, such as `\reviewadd{text}`, count as well known
         - Costs little: under 1% of the lines of new papers and slides
     - Not covered: running text in such an argument that
         must keep its blanks, or a standard name redefined to read verbatim.
