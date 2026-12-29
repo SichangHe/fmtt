@@ -54,9 +54,9 @@ comparing with other formatters
     - measure on others, or say so
 
 building and releasing, steps: "Release" in [the design](latex-design.md)
-- a test file is missing in CI or for others, `git status` shows nothing
-    - `.gitignore` names many endings: `.html`, `.txt`, `.pdf`, `.lock`,
-        `.log`, folders `build/`, `dist/`, `target/`
+- a new file is missing in CI or for others, `git status` shows nothing
+    - outside the test folders, `.gitignore` hides many endings, such as
+        `.html`, `.txt`, `.pdf`, `.lock`, and folders `build/`, `dist/`
     - check with `git status --ignored`; add with `git add -f`
 - CI fails in all jobs before anything compiles
     - the pinned `sccache-action` was too old for GitHub's cache, twice
