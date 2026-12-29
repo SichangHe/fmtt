@@ -86,6 +86,8 @@ fmtt -m -f notes.txt     # plain text with simple lists and headings
 
 - [Changes in each version](CHANGELOG.md)
 - [Design of LaTeX mode](docs/latex-design.md)
+- [Past problems](docs/past-problems.md): read before you change, test or
+    release FMTT
 - The Python package `fmtt` on PyPI is a much older version.
 
 ## License

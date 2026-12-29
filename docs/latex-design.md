@@ -2,6 +2,8 @@
 
 (authored by agents unless marked 🧑)
 
+Before you change, test or release it, read [past problems](past-problems.md).
+
 - Goal
     - 🧑 "perhaps also make a formatter for latex and
         absorb some good latex formatter settings and be compatible with
