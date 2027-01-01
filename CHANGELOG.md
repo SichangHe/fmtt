@@ -8,10 +8,6 @@ this project adheres to
 
 ## [Unreleased]
 
-### Fixed
-- LaTeX: a fragile frame in an open bracket, with a space after its
-    `\end{frame}`, was indented only by the second run
-
 ## [0.10.0](https://github.com/SichangHe/fmtt/compare/v0.9.4...v0.10.0) - 2027-01-01
 
 ### Changed
@@ -25,6 +21,8 @@ this project adheres to
     leave the file alone too: they may change how TeX reads blanks
 - LaTeX: a link around the `\end` of an unknown environment no longer keeps
     the whole file from being formatted
+- LaTeX: a fragile frame in an open bracket, with a space after its
+    `\end{frame}`, was indented only by the second run
 
 ## [0.9.4](https://github.com/SichangHe/fmtt/compare/v0.9.3...v0.9.4) - 2026-12-29
 
