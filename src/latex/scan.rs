@@ -156,6 +156,15 @@ pub fn scan(text: &str) -> (Vec<Chunk<'_>>, bool) {
     (chunks, ends_with_empty_line)
 }
 
+const END_FRAME: &str = "\\end{frame}";
+
+/// Whether the `\end{frame}` at `at` is alone on its line, as the end of a
+/// fragile frame must be. TeX drops spaces at the end of a line, but not tabs.
+fn ends_fragile_frame(text: &str, at: usize) -> bool {
+    let after = text[at + END_FRAME.len()..].trim_start_matches(' ');
+    text[..at].ends_with('\n') && (after.is_empty() || after.starts_with('\n'))
+}
+
 impl<'a, 'brackets> Scanner<'a, 'brackets> {
     fn new(
         text: &'a str,
@@ -778,14 +787,8 @@ impl<'a, 'brackets> Scanner<'a, 'brackets> {
         if !first_line.contains("fragile") {
             return true;
         }
-        const END: &str = "\\end{frame}";
-        let is_first_end_alone = rest.find(END).is_some_and(|at| {
-            rest[..at].ends_with('\n')
-                && !rest[..at].contains("\\begin{document}")
-                && rest[at + END.len()..]
-                    .split('\n')
-                    .next()
-                    .is_some_and(|after| after.trim_matches([' ', '\t']).is_empty())
+        let is_first_end_alone = rest.find(END_FRAME).is_some_and(|at| {
+            ends_fragile_frame(rest, at) && !rest[..at].contains("\\begin{document}")
         });
         self.n_indented() == 0 && is_first_end_alone
     }
@@ -801,17 +804,19 @@ impl<'a, 'brackets> Scanner<'a, 'brackets> {
         {
             return None;
         }
+        if is_fragile {
+            let rest = self.rest();
+            return Some(
+                rest.match_indices(END_FRAME)
+                    .map(|(at, _)| at)
+                    .find(|at| ends_fragile_frame(rest, *at))
+                    .map_or(rest.trim_end_matches([' ', '\t', '\n']).len(), |at| {
+                        at + END_FRAME.len()
+                    }),
+            );
+        }
         let end = format!("\\end{{{name}}}");
-        // The end of a fragile frame is alone on its line.
-        let own_line = format!("\n{end}\n");
-        let at = match self.rest().find(&own_line) {
-            Some(at) if is_fragile => at + 1,
-            None if is_fragile => {
-                return Some(self.rest().trim_end_matches([' ', '\t', '\n']).len());
-            }
-            _ => self.rest().find(&end)?,
-        };
-        Some(at + end.len())
+        Some(self.rest().find(&end)? + end.len())
     }
 
     fn read_end(&mut self) {

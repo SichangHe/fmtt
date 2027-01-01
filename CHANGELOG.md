@@ -8,6 +8,10 @@ this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+- LaTeX: a fragile frame in an open bracket, with a space after its
+    `\end{frame}`, was indented only by the second run
+
 ## [0.10.0](https://github.com/SichangHe/fmtt/compare/v0.9.4...v0.10.0) - 2027-01-01
 
 ### Changed

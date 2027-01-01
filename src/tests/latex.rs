@@ -340,6 +340,9 @@ fn formats_slides() {
 #[test]
 fn a_fragile_frame_ends_on_a_line_of_its_own() {
     assert_stays("\\begin{frame}[fragile]\nx \\end{frame} y\n  z\n\\end{frame}\n");
+    // TeX drops the space after the end, so the bracket closes.
+    stable("\\t[ \\begin{frame}fragile\n\\end{frame} \n]\n", 40);
+    stable("\\t[ \\begin{frame}fragile\n\\end{frame}\t\n]\n", 40);
 }
 
 #[test]
