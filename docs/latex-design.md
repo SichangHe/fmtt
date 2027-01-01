@@ -107,6 +107,8 @@ Before you change, test or release it, read [past problems](past-problems.md).
 - Release: by hand only
     - Set the version in `Cargo.toml` and the heading in `CHANGELOG.md`
     - `cargo package`, then install and test from that package
+        - Files in a package have a fixed old date, so Cargo may keep an
+            earlier build of the same version: `touch` them all first
     - Push, wait for CI, then `gh workflow run release-plz.yml --ref main`.
         It publishes on crates.io, which cannot be undone
     - `gh workflow run release-binaries.yml --ref vX.Y.Z` adds the ready-made
