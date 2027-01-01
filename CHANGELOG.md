@@ -8,6 +8,10 @@ this project adheres to
 
 ## [Unreleased]
 
+### Changed
+- `fmtt -c` refuses to overwrite `.tex` files without `-l`, and
+    Markdown files, unless `--force` is given
+
 ### Fixed
 - LaTeX: `\catcode"20`, `\catcode'40`, `\catcode032` and ``\catcode`\^^e``
     leave the file alone too: they may change how TeX reads blanks

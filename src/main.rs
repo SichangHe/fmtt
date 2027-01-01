@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{ensure, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use clap::Parser;
 use fmtt::*;
 use tracing_subscriber::EnvFilter;
@@ -18,6 +18,9 @@ fn main() -> Result<()> {
     let mut app = App::parse();
     app.filename = app.filename.or(app.file.take());
     if let Some(warning) = app.wrong_mode() {
+        if app.change_in_place && !app.force {
+            bail!("{warning} Nothing was written; `--force` writes it anyway.");
+        }
         eprintln!("fmtt: warning: {warning}");
     }
     let input = if let Some(filename) = &app.filename {
@@ -152,6 +155,14 @@ struct App {
     change_in_place: bool,
 
     #[arg(
+        long,
+        default_value = "false",
+        requires = "change_in_place",
+        help = "Also write to LaTeX files without `-l`, and to Markdown files, which damages many."
+    )]
+    force: bool,
+
+    #[arg(
         short = 'p',
         long,
         value_enum,
@@ -189,10 +200,10 @@ impl App {
         let extension = self.filename.as_ref()?.extension()?.to_str()?;
         match extension.to_ascii_lowercase().as_str() {
             "tex" if !self.latex_friendly => {
-                Some("without `-l`, text after a LaTeX comment becomes part of it.")
+                Some("Without `-l`, text after a LaTeX comment becomes part of it.")
             }
             "md" | "markdown" => {
-                Some("code blocks and tables in Markdown get joined; use FMTM instead.")
+                Some("Code blocks and tables in Markdown get joined; use FMTM instead.")
             }
             _ => None,
         }

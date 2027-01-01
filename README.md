@@ -83,9 +83,10 @@ fmtt -m notes.txt     # plain text with simple lists and headings
     An empty line or a change of indentation starts a new paragraph.
 - Always use `-l` for LaTeX.
     Without it, text after a `% comment` is joined to the comment, and is then
-    missing from the PDF.
+    missing from the PDF. `fmtt -c` refuses to write such a file.
 - Do not use FMTT for real Markdown, even with `-m`: it joins the lines of
     code blocks and tables. Use FMTM.
+    `fmtt -c` refuses to write Markdown files, too.
 - Formatting twice gives the same as formatting once.
 - Abbreviations such as `Mr.` are recognized by simple rules, which
     can be wrong.
