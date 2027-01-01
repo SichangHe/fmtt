@@ -8,9 +8,13 @@ this project adheres to
 
 ## [Unreleased]
 
+## [0.10.0](https://github.com/SichangHe/fmtt/compare/v0.9.4...v0.10.0) - 2027-01-01
+
 ### Changed
-- `fmtt -c` refuses to overwrite `.tex` files without `-l`, and
-    Markdown files, unless `--force` is given
+- `fmtt -c` no longer overwrites `.tex` files without `-l`, or Markdown files.
+    It exits with an error and leaves the file as it is, because
+    formatting in the wrong mode can damage it. 0.9.4 only warned.
+    To get the old behavior back, add `--force`.
 
 ### Fixed
 - LaTeX: `\catcode"20`, `\catcode'40`, `\catcode032` and ``\catcode`\^^e``
